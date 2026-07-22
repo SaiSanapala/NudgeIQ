@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from starlette import status
 
 from nudgeiq.api.data_routes import router as data_router
+from nudgeiq.api.ranking_routes import router as ranking_router
 from nudgeiq.api.recommendation_routes import router as recommendation_router
 from nudgeiq.api.routes import router
 from nudgeiq.cache.client import RedisClient
@@ -49,6 +50,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(router)
     app.include_router(data_router)
     app.include_router(recommendation_router)
+    app.include_router(ranking_router)
     _register_exception_handlers(app)
     return app
 

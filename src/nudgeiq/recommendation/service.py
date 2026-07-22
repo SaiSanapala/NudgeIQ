@@ -53,7 +53,8 @@ def model_version_id(
     return f"{kind}-{sha256(payload.encode()).hexdigest()[:20]}"
 
 
-def _model(kind: ModelKind, configuration: dict[str, Any]) -> Any:
+def build_model(kind: ModelKind, configuration: dict[str, Any]) -> Any:
+    """Construct an unfitted recommender; ranking uses this for historical TRAIN prefixes."""
     if kind == "popularity":
         return PopularityRecommender(**configuration)
     if kind == "category_popularity":
@@ -118,7 +119,7 @@ async def train_from_persisted_split(
     try:
         await repository.mark_model(record, TrainingStatus.RUNNING)
         await repository.commit()
-        model = _model(kind, configuration).fit(
+        model = build_model(kind, configuration).fit(
             training.events, training.active_items, effective_cutoff
         )
         # Service identity is authoritative and includes persisted-dataset context.

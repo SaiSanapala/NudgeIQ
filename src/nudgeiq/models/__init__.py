@@ -14,6 +14,7 @@ from nudgeiq.models.recommendation import (
     AnalysisRun,
     EvaluationResult,
     ModelVersion,
+    RankingDatasetVersion,
     RetrievalConfiguration,
 )
 
@@ -27,6 +28,7 @@ __all__ = [
     "Item",
     "EvaluationResult",
     "ModelVersion",
+    "RankingDatasetVersion",
     "RetrievalConfiguration",
     "SplitAssignment",
     "User",

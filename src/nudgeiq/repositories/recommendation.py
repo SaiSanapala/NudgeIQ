@@ -12,6 +12,7 @@ from nudgeiq.models.recommendation import (
     AnalysisRun,
     EvaluationResult,
     ModelVersion,
+    RankingDatasetVersion,
     RetrievalConfiguration,
     TrainingStatus,
 )
@@ -220,6 +221,22 @@ class RecommendationRepository:
                     select(AnalysisRun)
                     .where(AnalysisRun.run_type == run_type)
                     .order_by(AnalysisRun.created_at.desc())
+                )
+            ).all()
+        )
+
+    async def create_ranking_dataset(self, record: RankingDatasetVersion) -> None:
+        self.session.add(record)
+        await self.session.flush()
+
+    async def get_ranking_dataset(self, version: str) -> RankingDatasetVersion | None:
+        return await self.session.get(RankingDatasetVersion, version)
+
+    async def list_ranking_datasets(self) -> list[RankingDatasetVersion]:
+        return list(
+            (
+                await self.session.scalars(
+                    select(RankingDatasetVersion).order_by(RankingDatasetVersion.created_at.desc())
                 )
             ).all()
         )

@@ -29,7 +29,7 @@ def ablation_combinations(source_names: set[str]) -> dict[str, list[str]]:
 
 def popularity_bands(training_item_counts: dict[str, int]) -> dict[str, str]:
     """Head first 20%, mid next 30%, long-tail remainder of cumulative TRAIN volume."""
-    if not training_item_counts:
+    if not training_item_counts or sum(training_item_counts.values()) <= 0:
         return {}
     total = sum(training_item_counts.values())
     running = 0

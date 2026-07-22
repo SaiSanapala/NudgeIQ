@@ -1,4 +1,4 @@
-.PHONY: install format lint typecheck test migrate run docker-up docker-down data-download data-ingest data-validate data-split data-summary train-als generate-candidates
+.PHONY: install format lint typecheck test migrate run docker-up docker-down data-download data-ingest data-validate data-split data-summary train-als generate-candidates ranking-dataset train-ranker tune-ranker evaluate-ranker
 
 install:
 	python3.12 -m pip install -e '.[dev]'
@@ -47,3 +47,15 @@ train-als:
 
 generate-candidates:
 	python -m nudgeiq.retrieval.cli generate-candidates $${DATASET_VERSION_ID:?set DATASET_VERSION_ID} --sources "$${SOURCE_MODELS:?set SOURCE_MODELS}" --budgets "$${CANDIDATE_BUDGETS:?set CANDIDATE_BUDGETS}"
+
+ranking-dataset:
+	python -m nudgeiq.ranking.cli build-dataset $${DATASET_VERSION_ID:?set DATASET_VERSION_ID} $${RETRIEVAL_CONFIG_ID:?set RETRIEVAL_CONFIG_ID}
+
+train-ranker:
+	python -m nudgeiq.ranking.cli train $${RANKING_DATASET_VERSION:?set RANKING_DATASET_VERSION}
+
+tune-ranker:
+	python -m nudgeiq.ranking.cli tune $${RANKING_DATASET_VERSION:?set RANKING_DATASET_VERSION}
+
+evaluate-ranker:
+	python -m nudgeiq.ranking.cli evaluate $${MODEL_VERSION:?set MODEL_VERSION} --split validation
