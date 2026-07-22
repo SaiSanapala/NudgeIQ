@@ -1,0 +1,92 @@
+"""Local, checksummed model artifacts; deliberately no remote artifact service."""
+
+import hashlib
+import json
+import pickle
+import platform
+from datetime import UTC, datetime
+from importlib.metadata import PackageNotFoundError, version
+from pathlib import Path
+from typing import Any, TypeVar
+
+T = TypeVar("T")
+
+
+class ArtifactError(RuntimeError):
+    """Raised when an artifact is missing, malformed, or corrupted."""
+
+
+def _library_versions() -> dict[str, str]:
+    versions = {"python": platform.python_version()}
+    for package in ("numpy", "scipy", "sqlalchemy"):
+        try:
+            versions[package] = version(package)
+        except PackageNotFoundError:
+            continue
+    return versions
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as file:
+        for block in iter(lambda: file.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def save_model(model: Any, path: str | Path, metadata: dict[str, Any]) -> dict[str, Any]:
+    """Write a versioned artifact atomically enough to never overwrite a run."""
+    directory = Path(path)
+    if directory.exists():
+        raise FileExistsError(f"refusing to overwrite existing artifact: {directory}")
+    directory.mkdir(parents=True)
+    state_path = directory / "model.pkl"
+    try:
+        with state_path.open("wb") as file:
+            pickle.dump(model, file, protocol=pickle.HIGHEST_PROTOCOL)
+        checksum = sha256_file(state_path)
+        manifest = {
+            "artifact_schema_version": "v1",
+            "created_at": datetime.now(UTC).isoformat(),
+            "library_versions": _library_versions(),
+            "model_name": model.model_name,
+            "model_version": model.model_version,
+            "files": {"model.pkl": checksum},
+            **metadata,
+        }
+        manifest_path = directory / "manifest.json"
+        manifest_path.write_text(json.dumps(manifest, sort_keys=True, indent=2) + "\n")
+        manifest["manifest_checksum"] = sha256_file(manifest_path)
+        return manifest
+    except Exception:
+        # Keep evidence of a failed write for debugging; callers must mark registry failed.
+        raise
+
+
+def load_model(path: str | Path, expected_type: type[T] | None = None) -> tuple[T, dict[str, Any]]:  # noqa: UP047
+    directory = Path(path)
+    manifest_path = directory / "manifest.json"
+    state_path = directory / "model.pkl"
+    if not manifest_path.is_file() or not state_path.is_file():
+        raise ArtifactError(f"artifact is incomplete: {directory}")
+    try:
+        manifest = json.loads(manifest_path.read_text())
+    except json.JSONDecodeError as error:
+        raise ArtifactError(f"artifact manifest is invalid: {directory}") from error
+    expected = manifest.get("files", {}).get("model.pkl")
+    actual = sha256_file(state_path)
+    if not expected or expected != actual:
+        raise ArtifactError(f"artifact checksum verification failed: {directory}")
+    try:
+        with state_path.open("rb") as file:
+            model = pickle.load(file)  # noqa: S301 - local, checksummed artifacts only.
+    except (EOFError, ImportError, AttributeError, pickle.UnpicklingError) as error:
+        raise ArtifactError(f"artifact model state cannot be loaded: {directory}") from error
+    if expected_type is not None and not isinstance(model, expected_type):
+        raise ArtifactError(
+            f"artifact contains {type(model).__name__}, expected {expected_type.__name__}"
+        )
+    if manifest.get("model_version") != model.model_version:
+        raise ArtifactError("artifact manifest model version does not match serialized model")
+    manifest["manifest_checksum"] = sha256_file(manifest_path)
+    return model, manifest

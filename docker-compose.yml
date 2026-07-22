@@ -1,0 +1,66 @@
+services:
+  api:
+    build:
+      context: .
+    environment:
+      NUDGEIQ_APP_NAME: NudgeIQ
+      NUDGEIQ_ENVIRONMENT: development
+      NUDGEIQ_DEBUG: "true"
+      NUDGEIQ_API_HOST: 0.0.0.0
+      NUDGEIQ_API_PORT: "8000"
+      NUDGEIQ_POSTGRES_HOST: postgres
+      NUDGEIQ_POSTGRES_PORT: "5432"
+      NUDGEIQ_POSTGRES_DB: nudgeiq
+      NUDGEIQ_POSTGRES_USER: nudgeiq
+      NUDGEIQ_POSTGRES_PASSWORD: ${NUDGEIQ_POSTGRES_PASSWORD:-nudgeiq_dev_only}
+      NUDGEIQ_REDIS_HOST: redis
+      NUDGEIQ_REDIS_PORT: "6379"
+      NUDGEIQ_REDIS_DB: "0"
+      NUDGEIQ_LOG_LEVEL: INFO
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./artifacts:/app/artifacts
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: nudgeiq
+      POSTGRES_USER: nudgeiq
+      POSTGRES_PASSWORD: ${NUDGEIQ_POSTGRES_PASSWORD:-nudgeiq_dev_only}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nudgeiq -d nudgeiq"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres_data:
+  redis_data:
