@@ -72,3 +72,51 @@ class EvaluationResult(Base):
     evaluated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+
+
+class RetrievalConfiguration(Base):
+    """Checksummed, versioned composition of offline candidate sources."""
+
+    __tablename__ = "retrieval_configurations"
+
+    retrieval_configuration_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    dataset_version_id: Mapped[str] = mapped_column(
+        ForeignKey("dataset_versions.dataset_version_id"), nullable=False, index=True
+    )
+    split_configuration: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    source_model_versions: Mapped[dict[str, str]] = mapped_column(JSONB, nullable=False)
+    configuration: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    artifact_path: Mapped[str | None] = mapped_column(Text)
+    artifact_checksum: Mapped[str | None] = mapped_column(String(64))
+    status: Mapped[TrainingStatus] = mapped_column(
+        Enum(TrainingStatus, name="training_status", values_callable=_enum_values), nullable=False
+    )
+    error_message: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class AnalysisRun(Base):
+    """Small registry record for tuning and ablation artifacts, not candidate-level data."""
+
+    __tablename__ = "analysis_runs"
+
+    run_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    run_type: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    dataset_version_id: Mapped[str] = mapped_column(
+        ForeignKey("dataset_versions.dataset_version_id"), nullable=False, index=True
+    )
+    evaluated_split: Mapped[str] = mapped_column(String(32), nullable=False)
+    status: Mapped[TrainingStatus] = mapped_column(
+        Enum(TrainingStatus, name="training_status", values_callable=_enum_values), nullable=False
+    )
+    configuration: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    summary: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    artifact_path: Mapped[str | None] = mapped_column(Text)
+    artifact_checksum: Mapped[str | None] = mapped_column(String(64))
+    error_message: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )

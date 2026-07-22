@@ -39,11 +39,14 @@ jobs:
       NUDGEIQ_REDIS_HOST: localhost
       NUDGEIQ_REDIS_PORT: "6379"
       NUDGEIQ_REDIS_DB: "0"
+      OPENBLAS_NUM_THREADS: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Install native ALS runtime
+        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y libgomp1
       - name: Install dependencies
         run: python -m pip install --upgrade pip && python -m pip install -e '.[dev]'
       - name: Lint

@@ -1,0 +1,14 @@
+# Bounded validation-only search. Use an approved `configurations` list for production runs.
+configurations:
+  - factors: 32
+    regularization: 0.05
+    alpha: 10
+    iterations: 15
+  - factors: 64
+    regularization: 0.05
+    alpha: 20
+    iterations: 20
+  - factors: 128
+    regularization: 0.01
+    alpha: 20
+    iterations: 20

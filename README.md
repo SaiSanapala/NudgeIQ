@@ -1,6 +1,6 @@
 # NudgeIQ
 
-NudgeIQ is an e-commerce personalization platform in development. It will eventually recommend and rank products, estimate the incremental effect of promotions, assign controlled experiment variants, and measure outcomes. This repository currently implements **Milestone 3: Baseline Recommendation Models and Offline Evaluation**.
+NudgeIQ is an e-commerce personalization platform in development. It will eventually recommend and rank products, estimate the incremental effect of promotions, assign controlled experiment variants, and measure outcomes. This repository currently implements **Milestone 4: sparse matrix factorization and unified candidate retrieval**.
 
 ## Technology stack
 
@@ -94,11 +94,11 @@ curl http://localhost:8000/ready
 
 ## Current limitations
 
-Milestone 3 contains non-neural recommendation baselines and offline evaluation only. It does not contain learning-to-rank, matrix factorization, uplift modeling, promotion decisions, experiment assignment, real-time serving, workflow orchestration, object storage, or a frontend. Product metadata is limited by the anonymized Retailrocket source. The full raw source is not downloaded or committed during tests.
+Milestone 4 contains offline baselines, sparse implicit ALS, and provenance-preserving candidate retrieval only. It does not contain learning-to-rank, uplift modeling, promotion decisions, experiment assignment, real-time serving, workflow orchestration, object storage, or a frontend. Product metadata is limited by the anonymized Retailrocket source. The full raw source is not downloaded or committed during tests.
 
 ## Next milestone
 
-**Milestone 4 recommendation:** add reproducible candidate generation and supervised learning-to-rank using training-only features and validation-based configuration selection. Keep causal promotion targeting and experimentation out of scope.
+**Milestone 5 recommendation:** add supervised learning-to-rank over these versioned candidate pools, using training-only feature construction and validation-based configuration selection. Keep causal promotion targeting and experimentation out of scope.
 ## Milestone 3 operational baseline workflow
 
 Baseline training is now intentionally bound to persisted PostgreSQL split assignments. Production commands require a dataset version and always join `interactions` to `split_assignments` using that version; training accepts only the persisted `train` split and a cutoff can only further restrict it. Validation and test rows cannot enter a training query.
@@ -113,6 +113,7 @@ Commands (PostgreSQL required):
 python -m nudgeiq.recommendation.cli train-popularity DATASET_VERSION
 python -m nudgeiq.recommendation.cli train-category-popularity DATASET_VERSION
 python -m nudgeiq.recommendation.cli train-item-cf DATASET_VERSION
+python -m nudgeiq.recommendation.cli tune-als DATASET_VERSION --config configs/als-tuning.yaml
 python -m nudgeiq.recommendation.cli evaluate MODEL_VERSION --split validation
 python -m nudgeiq.recommendation.cli compare
 python -m nudgeiq.recommendation.cli recommend artifacts/models/popularity/MODEL_VERSION USER_ID
@@ -123,3 +124,6 @@ Read-only inspection endpoints are `GET /models`, `GET /models/{id}`, `GET /mode
 Synthetic fixture results must be labelled synthetic. No full public-dataset ingestion, benchmark, or Docker integration result is claimed unless those commands are actually executed.
 
 Evaluation uses K values 5, 10, and 20 and reports `all`, `warm`, `low_history`, and `cold` segments. Warm users have at least the configured history threshold, low-history users have between one and threshold-minus-one training interactions, and cold users have none. Eligibility flags are explicit CLI options, and the full policy is persisted with every result. JSON and Markdown reports are written under `artifacts/evaluations/`.
+## Milestone 4 workflow
+
+Current work includes sparse ALS and unified candidate retrieval. See [the baseline guide](docs/recommendation-baselines.md) and [the ALS/retrieval guide](docs/matrix-factorization-retrieval.md). No learning-to-rank, uplift, experiments, or real-time serving is implemented.

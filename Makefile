@@ -1,4 +1,4 @@
-.PHONY: install format lint typecheck test migrate run docker-up docker-down data-download data-ingest data-validate data-split data-summary
+.PHONY: install format lint typecheck test migrate run docker-up docker-down data-download data-ingest data-validate data-split data-summary train-als generate-candidates
 
 install:
 	python3.12 -m pip install -e '.[dev]'
@@ -41,3 +41,9 @@ data-split:
 
 data-summary:
 	python -m nudgeiq.data.cli summarize --fixture
+
+train-als:
+	python -m nudgeiq.recommendation.cli train-als $${DATASET_VERSION_ID:?set DATASET_VERSION_ID}
+
+generate-candidates:
+	python -m nudgeiq.retrieval.cli generate-candidates $${DATASET_VERSION_ID:?set DATASET_VERSION_ID} --sources "$${SOURCE_MODELS:?set SOURCE_MODELS}" --budgets "$${CANDIDATE_BUDGETS:?set CANDIDATE_BUDGETS}"

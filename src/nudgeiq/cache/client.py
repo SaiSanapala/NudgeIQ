@@ -1,7 +1,5 @@
 """Async Redis client lifecycle and dependency."""
 
-from typing import cast
-
 from fastapi import Request
 from redis.asyncio import Redis
 
@@ -10,9 +8,7 @@ class RedisClient:
     """Own the application's Redis connection pool."""
 
     def __init__(self, redis_url: str) -> None:
-        self.client: Redis = cast(
-            Redis, Redis.from_url(redis_url, encoding="utf-8", decode_responses=True)
-        )
+        self.client: Redis = Redis.from_url(redis_url, encoding="utf-8", decode_responses=True)
 
     async def close(self) -> None:
         """Close the Redis connection pool."""

@@ -8,7 +8,13 @@ from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from nudgeiq.models.data import Interaction, Item, SplitAssignment, SplitName
-from nudgeiq.models.recommendation import EvaluationResult, ModelVersion, TrainingStatus
+from nudgeiq.models.recommendation import (
+    AnalysisRun,
+    EvaluationResult,
+    ModelVersion,
+    RetrievalConfiguration,
+    TrainingStatus,
+)
 from nudgeiq.recommendation.schemas import TrainingEvent
 
 
@@ -176,6 +182,44 @@ class RecommendationRepository:
             (
                 await self.session.scalars(
                     select(EvaluationResult).order_by(EvaluationResult.evaluated_at.desc())
+                )
+            ).all()
+        )
+
+    async def create_retrieval_configuration(self, record: RetrievalConfiguration) -> None:
+        self.session.add(record)
+        await self.session.flush()
+
+    async def get_retrieval_configuration(
+        self, retrieval_configuration_id: str
+    ) -> RetrievalConfiguration | None:
+        return await self.session.get(RetrievalConfiguration, retrieval_configuration_id)
+
+    async def list_retrieval_configurations(self) -> list[RetrievalConfiguration]:
+        return list(
+            (
+                await self.session.scalars(
+                    select(RetrievalConfiguration).order_by(
+                        RetrievalConfiguration.created_at.desc()
+                    )
+                )
+            ).all()
+        )
+
+    async def create_analysis_run(self, run: AnalysisRun) -> None:
+        self.session.add(run)
+        await self.session.flush()
+
+    async def get_analysis_run(self, run_id: str) -> AnalysisRun | None:
+        return await self.session.get(AnalysisRun, run_id)
+
+    async def list_analysis_runs(self, run_type: str) -> list[AnalysisRun]:
+        return list(
+            (
+                await self.session.scalars(
+                    select(AnalysisRun)
+                    .where(AnalysisRun.run_type == run_type)
+                    .order_by(AnalysisRun.created_at.desc())
                 )
             ).all()
         )

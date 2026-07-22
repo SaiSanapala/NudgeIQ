@@ -12,7 +12,11 @@ from nudgeiq.database.session import Database
 from nudgeiq.models.data import SplitName
 from nudgeiq.recommendation.artifacts import load_model
 from nudgeiq.recommendation.schemas import EligibilityPolicy
-from nudgeiq.recommendation.service import evaluate_persisted_model, train_from_persisted_split
+from nudgeiq.recommendation.service import (
+    evaluate_persisted_model,
+    train_from_persisted_split,
+    tune_als_from_persisted_split,
+)
 from nudgeiq.repositories.recommendation import RecommendationRepository
 from nudgeiq.settings import get_settings
 
@@ -117,16 +121,50 @@ async def _compare() -> None:
         await database.dispose()
 
 
+async def _tune(args: argparse.Namespace) -> None:
+    if args.validation_split != "validation":
+        raise ValueError("ALS tuning is validation-only; test is intentionally unavailable")
+    import yaml  # type: ignore[import-untyped]
+
+    search = yaml.safe_load(Path(args.config).read_text())
+    if not isinstance(search, dict):
+        raise ValueError("tuning configuration must be a YAML object")
+    database = Database(get_settings().database_url)
+    try:
+        async with database.session_factory() as session:
+            summary = await tune_als_from_persisted_split(
+                RecommendationRepository(session),
+                dataset_version_id=args.dataset_version_id,
+                search=search,
+                artifact_root=Path(args.artifact_root),
+                policy=EligibilityPolicy(),
+                maximum_trials=args.max_trials,
+            )
+        print(
+            json.dumps(
+                {"run_id": summary["run_id"], "selected": summary["selected"]}, sort_keys=True
+            )
+        )
+    finally:
+        await database.dispose()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m nudgeiq.recommendation.cli")
     commands = parser.add_subparsers(dest="command", required=True)
-    for command in ("train-popularity", "train-category-popularity", "train-item-cf"):
+    for command in ("train-popularity", "train-category-popularity", "train-item-cf", "train-als"):
         item = commands.add_parser(command)
         item.add_argument("dataset_version_id")
         item.add_argument("--artifact-root", default="artifacts/models")
         item.add_argument("--configuration", default="{}")
         item.add_argument("--eligibility-configuration", default="{}")
         item.add_argument("--cutoff")
+    tune = commands.add_parser("tune-als")
+    tune.add_argument("dataset_version_id")
+    tune.add_argument("--validation-split", default="validation", choices=["validation"])
+    tune.add_argument("--config", required=True)
+    tune.add_argument("--max-trials", type=int, default=12)
+    tune.add_argument("--artifact-root", default="artifacts/tuning/als")
     recommend = commands.add_parser("recommend")
     recommend.add_argument("artifact_path")
     recommend.add_argument("user_id")
@@ -148,6 +186,7 @@ def main() -> None:
             "train-popularity": "popularity",
             "train-category-popularity": "category_popularity",
             "train-item-cf": "item_cf",
+            "train-als": "matrix_factorization",
         }
         if args.command in kinds:
             asyncio.run(_train(args, kinds[args.command]))
@@ -165,6 +204,8 @@ def main() -> None:
             asyncio.run(_evaluate(args))
         elif args.command == "compare":
             asyncio.run(_compare())
+        elif args.command == "tune-als":
+            asyncio.run(_tune(args))
         else:
             raise ValueError(f"unsupported command: {args.command}")
     except Exception as error:

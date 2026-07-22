@@ -55,7 +55,7 @@ async def test_persisted_training_artifacts_registry_and_evaluation(
             )
 
         trained_versions: dict[str, str] = {}
-        for kind in ("popularity", "category_popularity", "item_cf"):
+        for kind in ("popularity", "category_popularity", "item_cf", "matrix_factorization"):
             async with database.session_factory() as session:
                 repository = RecommendationRepository(session)
                 loaded = await repository.load_training_data(version)
@@ -65,7 +65,9 @@ async def test_persisted_training_artifacts_registry_and_evaluation(
                     repository,
                     kind=kind,
                     dataset_version_id=version,
-                    configuration={},
+                    configuration={"factors": 4, "iterations": 2}
+                    if kind == "matrix_factorization"
+                    else {},
                     artifact_root=tmp_path,
                     code_version=f"integration-{kind}-{uuid.uuid4()}",
                 )

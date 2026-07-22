@@ -1,0 +1,8 @@
+# Source versions and budgets are deliberately supplied at runtime; this documents the policy.
+split: validation
+normalization: reciprocal_rank
+candidate_budgets:
+  popularity: 50
+  category: 30
+  item_cf: 40
+  als: 50

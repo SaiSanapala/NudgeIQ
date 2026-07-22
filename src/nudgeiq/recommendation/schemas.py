@@ -27,6 +27,8 @@ class Recommendation:
     model_version: str
     retrieval_source: str
     generated_at: datetime
+    raw_score: float | None = None
+    normalized_score: float | None = None
 
 
 @dataclass(frozen=True)

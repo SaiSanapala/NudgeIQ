@@ -10,10 +10,16 @@ from nudgeiq.models.data import (
     SplitAssignment,
     User,
 )
-from nudgeiq.models.recommendation import EvaluationResult, ModelVersion
+from nudgeiq.models.recommendation import (
+    AnalysisRun,
+    EvaluationResult,
+    ModelVersion,
+    RetrievalConfiguration,
+)
 
 __all__ = [
     "AppMetadata",
+    "AnalysisRun",
     "DataQualityResult",
     "DatasetVersion",
     "IngestionRun",
@@ -21,6 +27,7 @@ __all__ = [
     "Item",
     "EvaluationResult",
     "ModelVersion",
+    "RetrievalConfiguration",
     "SplitAssignment",
     "User",
 ]

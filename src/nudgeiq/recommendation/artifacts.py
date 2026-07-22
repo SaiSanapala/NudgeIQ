@@ -18,7 +18,7 @@ class ArtifactError(RuntimeError):
 
 def _library_versions() -> dict[str, str]:
     versions = {"python": platform.python_version()}
-    for package in ("numpy", "scipy", "sqlalchemy"):
+    for package in ("implicit", "numpy", "scipy", "sqlalchemy"):
         try:
             versions[package] = version(package)
         except PackageNotFoundError:
@@ -44,14 +44,21 @@ def save_model(model: Any, path: str | Path, metadata: dict[str, Any]) -> dict[s
     try:
         with state_path.open("wb") as file:
             pickle.dump(model, file, protocol=pickle.HIGHEST_PROTOCOL)
-        checksum = sha256_file(state_path)
+        files = {"model.pkl": sha256_file(state_path)}
+        writer = getattr(model, "write_artifact_files", None)
+        if callable(writer):
+            for relative in writer(directory):
+                artifact_file = directory / relative
+                if not artifact_file.is_file():
+                    raise ArtifactError(f"model declared missing artifact file: {relative}")
+                files[relative] = sha256_file(artifact_file)
         manifest = {
             "artifact_schema_version": "v1",
             "created_at": datetime.now(UTC).isoformat(),
             "library_versions": _library_versions(),
             "model_name": model.model_name,
             "model_version": model.model_version,
-            "files": {"model.pkl": checksum},
+            "files": files,
             **metadata,
         }
         manifest_path = directory / "manifest.json"
@@ -73,10 +80,15 @@ def load_model(path: str | Path, expected_type: type[T] | None = None) -> tuple[
         manifest = json.loads(manifest_path.read_text())
     except json.JSONDecodeError as error:
         raise ArtifactError(f"artifact manifest is invalid: {directory}") from error
-    expected = manifest.get("files", {}).get("model.pkl")
-    actual = sha256_file(state_path)
-    if not expected or expected != actual:
-        raise ArtifactError(f"artifact checksum verification failed: {directory}")
+    files = manifest.get("files", {})
+    if not isinstance(files, dict) or "model.pkl" not in files:
+        raise ArtifactError(f"artifact manifest has no model checksum: {directory}")
+    for relative, expected in files.items():
+        artifact_file = directory / relative
+        if not artifact_file.is_file() or not isinstance(expected, str):
+            raise ArtifactError(f"artifact is incomplete: {directory}")
+        if sha256_file(artifact_file) != expected:
+            raise ArtifactError(f"artifact checksum verification failed: {directory}")
     try:
         with state_path.open("rb") as file:
             model = pickle.load(file)  # noqa: S301 - local, checksummed artifacts only.
