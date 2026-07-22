@@ -60,6 +60,7 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 "src/nudgeiq/api/recommendation_routes.py" = ["B008"]
 "src/nudgeiq/api/ranking_routes.py" = ["B008"]
 "src/nudgeiq/api/uplift_routes.py" = ["B008"]
+"src/nudgeiq/api/experiment_routes.py" = ["B008"]
 
 [tool.ruff.format]
 quote-style = "double"
@@ -72,5 +73,5 @@ plugins = ["pydantic.mypy"]
 files = ["src", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["alembic.*", "implicit.*", "lightgbm.*", "pyarrow.*", "sklearn.*"]
+module = ["alembic.*", "implicit.*", "lightgbm.*", "pyarrow.*", "scipy.stats", "sklearn.*"]
 ignore_missing_imports = true

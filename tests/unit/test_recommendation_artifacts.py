@@ -20,6 +20,8 @@ def test_artifact_round_trip_and_checksum(tmp_path: Path) -> None:
     model = PopularityRecommender().fit([_event()], {"i1", "i2"}, _event().timestamp)
     manifest = model.save(str(tmp_path / "model"), {"dataset_version_id": "dataset"})
     restored, loaded_manifest = load_model(tmp_path / "model", PopularityRecommender)
+    cached, _ = load_model(tmp_path / "model", PopularityRecommender)
+    assert cached is restored
     assert manifest["files"] == loaded_manifest["files"]
     assert [
         (item.item_id, item.rank, item.score, item.model_version)

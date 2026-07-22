@@ -30,6 +30,7 @@ class Settings(BaseSettings):
     redis_port: int = Field(default=6379, ge=1, le=65535)
     redis_db: int = Field(default=0, ge=0)
     logging_level: str = "INFO"
+    event_future_tolerance_seconds: int = Field(default=300, ge=0, le=86400)
 
     @computed_field  # type: ignore[prop-decorator]
     @property

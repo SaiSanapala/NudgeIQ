@@ -1,0 +1,46 @@
+{
+  "name": "NudgeIQ Milestone 7 synthetic verification",
+  "description": "Synthetic-fixture operational verification only; replay is not causal evidence.",
+  "unit_of_randomization": "user",
+  "assignment_salt": "milestone7-synthetic-verification-v1",
+  "exclusion_group": "recommendation-policy",
+  "priority": 100,
+  "primary_metric": "conversion_rate",
+  "secondary_metrics": ["click_through_rate", "revenue_per_assigned_user"],
+  "guardrails": {
+    "api_error_rate": {"operator": "max", "threshold": 0.05, "critical": true},
+    "empty_recommendation_rate": {"operator": "max", "threshold": 0.05, "critical": true},
+    "p95_latency_ms": {"operator": "max", "threshold": 2000, "critical": false}
+  },
+  "eligibility_rules": {"minimum_history": 0, "environment": "development"},
+  "attribution_configuration": {
+    "rule": "last_qualifying_impression",
+    "click_seconds": 1800,
+    "add_to_cart_seconds": 86400,
+    "purchase_seconds": 604800,
+    "promotion_seconds": 86400
+  },
+  "variants": [
+    {
+      "name": "control-baseline",
+      "allocation_basis_points": 3400,
+      "is_control": true,
+      "retrieval_configuration_id": "retrieval-9d36688cb386df2b13b7"
+    },
+    {
+      "name": "lambdamart-no-promotion",
+      "allocation_basis_points": 3300,
+      "retrieval_configuration_id": "retrieval-9d36688cb386df2b13b7",
+      "ranking_model_version_id": "lambdamart-de3ae6dfe3522cf003b6"
+    },
+    {
+      "name": "lambdamart-profit-promotion",
+      "allocation_basis_points": 3300,
+      "retrieval_configuration_id": "retrieval-9d36688cb386df2b13b7",
+      "ranking_model_version_id": "lambdamart-de3ae6dfe3522cf003b6",
+      "uplift_model_version_id": "two_model-feae8f7f69d68bba8393",
+      "targeting_policy_version_id": "targeting-policy-7e2ee0828c79a7047692",
+      "promotion_enabled": true
+    }
+  ]
+}

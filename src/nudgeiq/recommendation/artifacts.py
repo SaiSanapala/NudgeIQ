@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any, TypeVar
 
 T = TypeVar("T")
+_MODEL_CACHE: dict[tuple[str, str], Any] = {}
 
 
 class ArtifactError(RuntimeError):
@@ -97,16 +98,21 @@ def load_model(path: str | Path, expected_type: type[T] | None = None) -> tuple[
             raise ArtifactError(f"artifact is incomplete: {directory}")
         if sha256_file(artifact_file) != expected:
             raise ArtifactError(f"artifact checksum verification failed: {directory}")
-    try:
-        with state_path.open("rb") as file:
-            model = pickle.load(file)  # noqa: S301 - local, checksummed artifacts only.
-    except (EOFError, ImportError, AttributeError, pickle.UnpicklingError) as error:
-        raise ArtifactError(f"artifact model state cannot be loaded: {directory}") from error
+    manifest_checksum = sha256_file(manifest_path)
+    cache_key = (str(directory.resolve()), manifest_checksum)
+    model = _MODEL_CACHE.get(cache_key)
+    if model is None:
+        try:
+            with state_path.open("rb") as file:
+                model = pickle.load(file)  # noqa: S301 - local, checksummed artifacts only.
+        except (EOFError, ImportError, AttributeError, pickle.UnpicklingError) as error:
+            raise ArtifactError(f"artifact model state cannot be loaded: {directory}") from error
+        _MODEL_CACHE[cache_key] = model
     if expected_type is not None and not isinstance(model, expected_type):
         raise ArtifactError(
             f"artifact contains {type(model).__name__}, expected {expected_type.__name__}"
         )
     if manifest.get("model_version") != model.model_version:
         raise ArtifactError("artifact manifest model version does not match serialized model")
-    manifest["manifest_checksum"] = sha256_file(manifest_path)
+    manifest["manifest_checksum"] = manifest_checksum
     return model, manifest

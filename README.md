@@ -2,12 +2,14 @@
 
 NudgeIQ is an e-commerce personalization platform in development. It will eventually recommend and
 rank products, estimate the incremental effect of promotions, assign controlled experiment
-variants, and measure outcomes. This repository currently implements **Milestone 6: transparent
-synthetic promotion simulation, uplift modeling, and offline profit-aware targeting policy**.
+variants, and measure outcomes. This repository currently implements **Milestone 7: controlled
+experiment assignment, online decision serving and logging, event attribution, and historical
+event replay**.
 
-Milestone 6 output is explicitly synthetic workflow verification, not real-world causal evidence.
-It does not implement live promotion decisions or experiment assignment. See
-[the causal promotion design](docs/causal-promotion.md) and
+Milestone 6 promotion estimates remain synthetic workflow verification, not real-world causal
+evidence. Milestone 7 replay results are observational/simulated and do not prove that NudgeIQ
+caused historical outcomes. See [the experiment and serving design](docs/experimentation.md),
+[the causal promotion design](docs/causal-promotion.md), and the
 [uplift model card](docs/model-card-uplift.md).
 
 ## Technology stack
@@ -63,7 +65,10 @@ make migrate
 alembic revision --autogenerate -m "describe change"
 ```
 
-The migrations create system metadata plus canonical interaction data, split assignments, model/evaluation/retrieval registries, analysis runs, and compact ranking-dataset metadata. Ranking rows remain in checksummed Parquet rather than PostgreSQL.
+The migrations create system metadata plus canonical interaction data, split assignments,
+model/evaluation/retrieval registries, analysis runs, compact ranking/uplift metadata, experiment
+assignments, serving logs, online events, attributions, and replay checkpoints. Large analysis rows
+remain in checksummed artifacts rather than PostgreSQL.
 
 ## Data pipeline
 
@@ -102,11 +107,19 @@ curl http://localhost:8000/ready
 
 ## Current limitations
 
-Milestone 5 contains offline candidate retrieval and LambdaMART ranking only. It does not contain calibrated purchase probabilities, promotion decisions, causal/uplift models, experiment assignment, real-time serving, event replay, workflow orchestration, object storage, or a frontend. Product/context metadata is limited by the anonymized Retailrocket source. The full raw source is not downloaded or committed during tests.
+Milestone 7 provides a synchronous development serving path and maximum-speed replay, not a
+low-latency distributed service. PostgreSQL is authoritative; Redis cache status is recorded but
+the initial correct path deliberately behaves as a miss rather than allowing stale assignments.
+Event attribution is last-touch bookkeeping, not causal inference. Replay outcomes were not
+caused by NudgeIQ recommendations. Promotion uplift remains based on transparent synthetic data.
+There is no frontend, Kafka, Kubernetes, contextual bandit, adaptive allocation, or automated
+retraining. Product/context metadata remains limited by anonymized Retailrocket fields.
 
-## Next milestone
+## Later work (not implemented)
 
-**Milestone 6 recommendation:** design promotion-outcome data contracts and a leakage-safe causal/uplift evaluation plan before implementing any promotion-targeting model. Keep ranker scores explicitly non-probabilistic and preserve the locked test split until the documented final evaluation gate.
+Any Milestone 8 work must begin with a separate approved specification. Milestone 7 does not add
+adaptive allocation, automated retraining, a frontend, Kafka, Kubernetes, or causal claims from
+replay.
 ## Milestone 3 operational baseline workflow
 
 Baseline training is now intentionally bound to persisted PostgreSQL split assignments. Production commands require a dataset version and always join `interactions` to `split_assignments` using that version; training accepts only the persisted `train` split and a cutoff can only further restrict it. Validation and test rows cannot enter a training query.
@@ -154,3 +167,34 @@ python -m nudgeiq.ranking.cli feature-report RANKING_DATASET_VERSION
 The administrative endpoints are `GET /ranking-datasets`, `GET /ranking-datasets/{version}`, `GET /ranking-models`, `GET /ranking-models/{version}`, `GET /ranking-models/{version}/metrics`, `GET /ranking-models/{version}/features`, `GET /ranking-models/{version}/recommendations/{user_id}`, and `GET /ranking-comparisons/{version}`. They are inspection endpoints, not low-latency production serving.
 
 Generated ranking datasets, models, tuning runs, and evaluations live below Git-ignored `artifacts/`. All synthetic-fixture reports say they are functional verification only; this repository does not claim real Retailrocket ranking results unless that workflow is actually run and recorded.
+
+## Milestone 7 experiment, serving, and replay workflow
+
+Experiment configuration is immutable after activation. Assignment uses SHA-256 over experiment,
+user, and salt, maps to 10,000 buckets, and is persisted with a unique experiment/user constraint.
+Activation checksum-verifies every retrieval, ranking, uplift, and policy artifact and rejects
+mixed dataset versions. PostgreSQL remains the source of truth for assignments.
+
+```bash
+python -m nudgeiq.experiments.cli create --config configs/experiment.json
+python -m nudgeiq.experiments.cli validate EXPERIMENT_ID
+python -m nudgeiq.experiments.cli activate EXPERIMENT_ID
+python -m nudgeiq.experiments.cli assign EXPERIMENT_ID USER_ID
+python -m nudgeiq.experiments.cli analyze EXPERIMENT_ID
+python -m nudgeiq.replay.cli start DATASET_VERSION EXPERIMENT_ID
+python -m nudgeiq.replay.cli status REPLAY_RUN_ID
+python -m nudgeiq.replay.cli resume REPLAY_RUN_ID
+python -m nudgeiq.replay.cli analyze REPLAY_RUN_ID
+```
+
+The serving endpoint is `GET /recommendations/{user_id}?limit=10`. It resolves a persisted
+assignment, loads the configured Milestone 4 retrieval sources, optionally applies the Milestone 5
+ranker and Milestone 6 targeting policy, then commits the request, every impression, and any
+promotion decision before returning. Scores are relative ranking scores—not probabilities.
+`POST /events` is idempotent by `event_id`, validates linked records and assignment consistency,
+and produces deterministic last-touch attribution when eligible.
+
+Administrative endpoints cover `/experiments`, `/replay-runs`, assignments, variants, results,
+guardrails, SRM, and controlled lifecycle transitions. Full contracts, attribution windows,
+statistics, replay semantics, and failure behavior are in
+[docs/experimentation.md](docs/experimentation.md).

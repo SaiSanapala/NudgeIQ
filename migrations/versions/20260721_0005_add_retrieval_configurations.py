@@ -31,12 +31,23 @@ def upgrade() -> None:
             nullable=False,
         ),
         sa.Column("error_message", sa.Text(), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
         sa.ForeignKeyConstraint(["dataset_version_id"], ["dataset_versions.dataset_version_id"]),
     )
-    op.create_index("ix_retrieval_configurations_dataset_version_id", "retrieval_configurations", ["dataset_version_id"])
+    op.create_index(
+        "ix_retrieval_configurations_dataset_version_id",
+        "retrieval_configurations",
+        ["dataset_version_id"],
+    )
 
 
 def downgrade() -> None:
-    op.drop_index("ix_retrieval_configurations_dataset_version_id", table_name="retrieval_configurations")
+    op.drop_index(
+        "ix_retrieval_configurations_dataset_version_id", table_name="retrieval_configurations"
+    )
     op.drop_table("retrieval_configurations")

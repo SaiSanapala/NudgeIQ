@@ -21,13 +21,20 @@ def upgrade() -> None:
         sa.Column("run_type", sa.String(length=32), nullable=False),
         sa.Column("dataset_version_id", sa.String(length=64), nullable=False),
         sa.Column("evaluated_split", sa.String(length=32), nullable=False),
-        sa.Column("status", postgresql.ENUM(name="training_status", create_type=False), nullable=False),
+        sa.Column(
+            "status", postgresql.ENUM(name="training_status", create_type=False), nullable=False
+        ),
         sa.Column("configuration", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
         sa.Column("summary", postgresql.JSONB(astext_type=sa.Text()), nullable=True),
         sa.Column("artifact_path", sa.Text(), nullable=True),
         sa.Column("artifact_checksum", sa.String(length=64), nullable=True),
         sa.Column("error_message", sa.Text(), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
         sa.ForeignKeyConstraint(["dataset_version_id"], ["dataset_versions.dataset_version_id"]),
     )
     op.create_index("ix_analysis_runs_run_type", "analysis_runs", ["run_type"])

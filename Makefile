@@ -77,3 +77,12 @@ uplift-evaluate:
 
 uplift-policy:
 	python -m nudgeiq.uplift.cli build-policy $${MODEL_VERSION:?set MODEL_VERSION}
+
+experiment-create:
+	python -m nudgeiq.experiments.cli create --config $${EXPERIMENT_CONFIG:?set EXPERIMENT_CONFIG}
+
+experiment-analyze:
+	python -m nudgeiq.experiments.cli analyze $${EXPERIMENT_ID:?set EXPERIMENT_ID}
+
+replay-start:
+	python -m nudgeiq.replay.cli start $${DATASET_VERSION_ID:?set DATASET_VERSION_ID} $${EXPERIMENT_ID:?set EXPERIMENT_ID}
