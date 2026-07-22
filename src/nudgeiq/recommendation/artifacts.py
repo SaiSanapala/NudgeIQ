@@ -18,7 +18,15 @@ class ArtifactError(RuntimeError):
 
 def _library_versions() -> dict[str, str]:
     versions = {"python": platform.python_version()}
-    for package in ("implicit", "lightgbm", "numpy", "pyarrow", "scipy", "sqlalchemy"):
+    for package in (
+        "implicit",
+        "lightgbm",
+        "numpy",
+        "pyarrow",
+        "scikit-learn",
+        "scipy",
+        "sqlalchemy",
+    ):
         try:
             versions[package] = version(package)
         except PackageNotFoundError:

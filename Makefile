@@ -59,3 +59,21 @@ tune-ranker:
 
 evaluate-ranker:
 	python -m nudgeiq.ranking.cli evaluate $${MODEL_VERSION:?set MODEL_VERSION} --split validation
+
+uplift-simulate:
+	python -m nudgeiq.uplift.cli simulate $${DATASET_VERSION_ID:?set DATASET_VERSION_ID}
+
+uplift-train-two-model:
+	python -m nudgeiq.uplift.cli train-two-model $${UPLIFT_DATASET_VERSION:?set UPLIFT_DATASET_VERSION}
+
+uplift-train-transformed:
+	python -m nudgeiq.uplift.cli train-transformed-outcome $${UPLIFT_DATASET_VERSION:?set UPLIFT_DATASET_VERSION}
+
+uplift-tune:
+	python -m nudgeiq.uplift.cli tune $${UPLIFT_DATASET_VERSION:?set UPLIFT_DATASET_VERSION}
+
+uplift-evaluate:
+	python -m nudgeiq.uplift.cli evaluate $${MODEL_VERSION:?set MODEL_VERSION} --split validation
+
+uplift-policy:
+	python -m nudgeiq.uplift.cli build-policy $${MODEL_VERSION:?set MODEL_VERSION}

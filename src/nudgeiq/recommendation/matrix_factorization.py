@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from implicit.als import AlternatingLeastSquares  # type: ignore[import-untyped]
+from implicit.als import AlternatingLeastSquares
 
 from nudgeiq.recommendation.eligibility import eligible_items
 from nudgeiq.recommendation.interaction_matrix import build_interaction_matrix

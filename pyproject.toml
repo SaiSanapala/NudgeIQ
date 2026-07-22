@@ -59,6 +59,7 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 "src/nudgeiq/api/data_routes.py" = ["B008"]
 "src/nudgeiq/api/recommendation_routes.py" = ["B008"]
 "src/nudgeiq/api/ranking_routes.py" = ["B008"]
+"src/nudgeiq/api/uplift_routes.py" = ["B008"]
 
 [tool.ruff.format]
 quote-style = "double"
@@ -71,5 +72,5 @@ plugins = ["pydantic.mypy"]
 files = ["src", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["alembic.*", "lightgbm.*", "pyarrow.*"]
+module = ["alembic.*", "implicit.*", "lightgbm.*", "pyarrow.*", "sklearn.*"]
 ignore_missing_imports = true

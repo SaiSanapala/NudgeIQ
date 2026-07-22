@@ -16,6 +16,7 @@ from nudgeiq.models.recommendation import (
     RetrievalConfiguration,
     TrainingStatus,
 )
+from nudgeiq.models.uplift import TargetingPolicyVersion, UpliftDatasetVersion
 from nudgeiq.recommendation.schemas import TrainingEvent
 
 
@@ -237,6 +238,40 @@ class RecommendationRepository:
             (
                 await self.session.scalars(
                     select(RankingDatasetVersion).order_by(RankingDatasetVersion.created_at.desc())
+                )
+            ).all()
+        )
+
+    async def create_uplift_dataset(self, record: UpliftDatasetVersion) -> None:
+        self.session.add(record)
+        await self.session.flush()
+
+    async def get_uplift_dataset(self, version: str) -> UpliftDatasetVersion | None:
+        return await self.session.get(UpliftDatasetVersion, version)
+
+    async def list_uplift_datasets(self) -> list[UpliftDatasetVersion]:
+        return list(
+            (
+                await self.session.scalars(
+                    select(UpliftDatasetVersion).order_by(UpliftDatasetVersion.created_at.desc())
+                )
+            ).all()
+        )
+
+    async def create_targeting_policy(self, record: TargetingPolicyVersion) -> None:
+        self.session.add(record)
+        await self.session.flush()
+
+    async def get_targeting_policy(self, version: str) -> TargetingPolicyVersion | None:
+        return await self.session.get(TargetingPolicyVersion, version)
+
+    async def list_targeting_policies(self) -> list[TargetingPolicyVersion]:
+        return list(
+            (
+                await self.session.scalars(
+                    select(TargetingPolicyVersion).order_by(
+                        TargetingPolicyVersion.created_at.desc()
+                    )
                 )
             ).all()
         )

@@ -17,6 +17,7 @@ from nudgeiq.models.recommendation import (
     RankingDatasetVersion,
     RetrievalConfiguration,
 )
+from nudgeiq.models.uplift import TargetingPolicyVersion, UpliftDatasetVersion
 
 __all__ = [
     "AppMetadata",
@@ -32,4 +33,6 @@ __all__ = [
     "RetrievalConfiguration",
     "SplitAssignment",
     "User",
+    "TargetingPolicyVersion",
+    "UpliftDatasetVersion",
 ]

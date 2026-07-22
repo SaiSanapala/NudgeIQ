@@ -1,6 +1,14 @@
 # NudgeIQ
 
-NudgeIQ is an e-commerce personalization platform in development. It will eventually recommend and rank products, estimate the incremental effect of promotions, assign controlled experiment variants, and measure outcomes. This repository currently implements **Milestone 5: leakage-safe learning-to-rank and two-stage offline evaluation**.
+NudgeIQ is an e-commerce personalization platform in development. It will eventually recommend and
+rank products, estimate the incremental effect of promotions, assign controlled experiment
+variants, and measure outcomes. This repository currently implements **Milestone 6: transparent
+synthetic promotion simulation, uplift modeling, and offline profit-aware targeting policy**.
+
+Milestone 6 output is explicitly synthetic workflow verification, not real-world causal evidence.
+It does not implement live promotion decisions or experiment assignment. See
+[the causal promotion design](docs/causal-promotion.md) and
+[uplift model card](docs/model-card-uplift.md).
 
 ## Technology stack
 
