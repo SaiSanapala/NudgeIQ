@@ -1,0 +1,11 @@
+{
+  "enabled": true,
+  "minimum_sample_size": 20,
+  "time_window": "7d",
+  "reference_source": "persisted promotion decisions",
+  "thresholds": {},
+  "severity": "warning",
+  "insufficient_data_behavior": "report_unavailable",
+  "artifact_retention": "operator_managed",
+  "causal_metrics_require_randomized_assignment": true
+}

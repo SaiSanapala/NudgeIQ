@@ -1,4 +1,4 @@
-.PHONY: install format lint typecheck test migrate run docker-up docker-down data-download data-ingest data-validate data-split data-summary train-als generate-candidates ranking-dataset train-ranker tune-ranker evaluate-ranker
+.PHONY: install format lint typecheck test migrate run docker-up docker-down data-download data-ingest data-validate data-split data-summary train-als generate-candidates ranking-dataset train-ranker tune-ranker evaluate-ranker monitoring-system monitoring-all monitoring-delayed monitoring-sources monitoring-popularity reference-build retraining-evaluation list-alerts load-test
 
 install:
 	python3.12 -m pip install -e '.[dev]'
@@ -86,3 +86,30 @@ experiment-analyze:
 
 replay-start:
 	python -m nudgeiq.replay.cli start $${DATASET_VERSION_ID:?set DATASET_VERSION_ID} $${EXPERIMENT_ID:?set EXPERIMENT_ID}
+
+monitoring-system:
+	python -m nudgeiq.monitoring.cli system --window $${WINDOW:-24h}
+
+monitoring-all:
+	python -m nudgeiq.monitoring.cli run-all --window $${WINDOW:-24h}
+
+monitoring-delayed:
+	python -m nudgeiq.monitoring.cli delayed-quality --window $${WINDOW:-24h}
+
+monitoring-sources:
+	python -m nudgeiq.monitoring.cli retrieval-sources --window $${WINDOW:-24h}
+
+monitoring-popularity:
+	python -m nudgeiq.monitoring.cli popularity-bands --window $${WINDOW:-24h}
+
+reference-build:
+	python -m nudgeiq.monitoring.cli build-reference $${MODEL_VERSION:?set MODEL_VERSION} --source-split $${SOURCE_SPLIT:-train}
+
+retraining-evaluation:
+	python -m nudgeiq.pipelines.cli retraining-evaluation retrieval --dataset-version $${DATASET_VERSION_ID:?set DATASET_VERSION_ID} --config configs/retraining-evaluation.json
+
+list-alerts:
+	python -m nudgeiq.monitoring.cli list-alerts
+
+load-test:
+	locust -f load/locustfile.py --host $${TARGET_HOST:-http://localhost:8000}

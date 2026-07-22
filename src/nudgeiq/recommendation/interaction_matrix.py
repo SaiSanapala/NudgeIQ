@@ -6,7 +6,7 @@ from datetime import datetime
 from math import exp, log
 
 import numpy as np
-from scipy.sparse import csr_matrix  # type: ignore[import-untyped]
+from scipy.sparse import csr_matrix
 
 from nudgeiq.recommendation.popularity import DEFAULT_WEIGHTS, event_weight
 from nudgeiq.recommendation.schemas import TrainingEvent, validate_training_events

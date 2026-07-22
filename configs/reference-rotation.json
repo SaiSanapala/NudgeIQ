@@ -1,0 +1,9 @@
+{
+  "enabled": true,
+  "approval_required": true,
+  "minimum_sample_size": 20,
+  "schema_must_match": true,
+  "automatic_rotation_on_drift": false,
+  "archive_previous_reference": true,
+  "artifact_retention": "retain_all_versions"
+}

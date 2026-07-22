@@ -1,10 +1,21 @@
 """Production recommendation/events and controlled experiment administration."""
 
+import logging
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    Header,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    status,
+)
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -30,10 +41,14 @@ from nudgeiq.experiments.service import (
     validate_experiment_artifacts,
 )
 from nudgeiq.models.experiments import ExperimentStatus, ReplayStatus
+from nudgeiq.monitoring.repositories import MonitoringRepository
+from nudgeiq.monitoring.snapshots import persist_feature_snapshot
 from nudgeiq.repositories.experiments import ExperimentRepository
 from nudgeiq.repositories.recommendation import RecommendationRepository
+from nudgeiq.shadow.service import execute_shadow_run, prepare_shadow_run
 
 router = APIRouter(tags=["experiments-and-serving"])
+logger = logging.getLogger(__name__)
 
 
 def _experiment(record: Any) -> dict[str, Any]:
@@ -109,6 +124,7 @@ def _http_error(error: Exception) -> HTTPException:
 async def production_recommendations(
     user_id: str,
     request: Request,
+    background_tasks: BackgroundTasks,
     limit: int = Query(10, ge=1, le=100),
     experiment_id: str | None = Query(None),
     session_id: str | None = Query(None),
@@ -151,6 +167,57 @@ async def production_recommendations(
             )
     except Exception as error:
         raise _http_error(error) from error
+    background_tasks.add_task(
+        persist_feature_snapshot,
+        request.app.state.settings.database_url,
+        request_id=result.request_id,
+        model_version_id=result.ranking_model_version_id,
+        feature_set_version="serving-request-v1",
+        features={
+            "requested_limit": limit,
+            "has_session": session_id is not None,
+            "experiment_assigned": result.assignment_id is not None,
+        },
+        retention_days=request.app.state.settings.feature_snapshot_retention_days,
+    )
+    try:
+        shadow = await prepare_shadow_run(
+            MonitoringRepository(session),
+            request_id=result.request_id,
+            user_id=user_id,
+            active_retrieval_configuration_id=result.retrieval_configuration_id,
+            active_ranking_model_version_id=result.ranking_model_version_id,
+            active_items=[
+                {
+                    "item_id": item.item_id,
+                    "rank": item.rank,
+                    "score": item.score,
+                    "retrieval_sources": item.provenance["retrieval_sources"],
+                    "source_scores": item.provenance["source_scores"],
+                    "source_ranks": item.provenance["source_ranks"],
+                    "source_model_versions": item.provenance["source_model_versions"],
+                    "fallback": item.provenance.get("fallback", False),
+                }
+                for item in result.recommendations
+            ],
+            active_latency_ms=result.latency_ms,
+            at=result.generated_at,
+        )
+        if shadow and shadow.status == "pending":
+            background_tasks.add_task(
+                execute_shadow_run,
+                request.app.state.settings.database_url,
+                shadow.shadow_run_id,
+                user_id,
+                limit,
+                timeout_seconds=request.app.state.settings.shadow_timeout_seconds,
+                artifact_root=request.app.state.settings.shadow_artifact_root,
+            )
+    except Exception:
+        logger.exception(
+            "shadow scheduling failed without affecting active response",
+            extra={"recommendation_request_id": result.request_id},
+        )
     return {
         "recommendation_request_id": result.request_id,
         "user_id": result.user_id,

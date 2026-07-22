@@ -13,6 +13,7 @@ RUN apt-get update && apt-get install --no-install-recommends -y libgomp1 \
 
 COPY pyproject.toml README.md ./
 COPY src ./src
+COPY configs ./configs
 
 RUN pip install --upgrade pip && pip install .
 

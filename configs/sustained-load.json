@@ -1,0 +1,12 @@
+{
+  "profile": "local-development-sustained",
+  "users": 10,
+  "spawn_rate": 2,
+  "warmup_seconds": 30,
+  "sustain_seconds": 180,
+  "p95_latency_ms_max": 1000,
+  "unexpected_failure_rate_max": 0.01,
+  "pool_timeout_count_max": 0,
+  "readiness_must_remain_healthy": true,
+  "capacity_certification": false
+}

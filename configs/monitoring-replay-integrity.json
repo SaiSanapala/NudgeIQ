@@ -1,0 +1,11 @@
+{
+  "enabled": true,
+  "minimum_sample_size": 1,
+  "time_window": "7d",
+  "reference_source": "persisted replay checkpoints and replay-tagged events",
+  "thresholds": {"order_violations": 0, "duplicate_events": 0},
+  "severity": "critical",
+  "insufficient_data_behavior": "report_insufficient_data",
+  "artifact_retention": "operator_managed",
+  "replay_stall_seconds": 3600
+}

@@ -1,0 +1,10 @@
+{
+  "enabled": true,
+  "minimum_sample_size": 50,
+  "time_window": "7d",
+  "reference_source": "persisted assignments, requests, and impressions",
+  "thresholds": {"sample_ratio_mismatch_p_value": 0.01},
+  "severity": "critical",
+  "insufficient_data_behavior": "report_insufficient_data",
+  "artifact_retention": "operator_managed"
+}

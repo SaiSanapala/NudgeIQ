@@ -41,6 +41,7 @@ from nudgeiq.models.experiments import (
     RecommendationRequest,
 )
 from nudgeiq.models.recommendation import TrainingStatus
+from nudgeiq.monitoring.prometheus import record_operation
 from nudgeiq.ranking.features import ranking_features
 from nudgeiq.ranking.schemas import RankingRow
 from nudgeiq.recommendation.artifacts import ArtifactError, load_model, sha256_file
@@ -581,6 +582,10 @@ async def serve_recommendations(
                 "source_ranks": candidate.source_ranks,
                 "normalized_source_scores": candidate.normalized_source_scores,
                 "source_model_versions": candidate.model_versions,
+                "fallback": any(
+                    value == "global_popularity_fallback"
+                    for value in candidate.source_retrieval_types.values()
+                ),
                 "ranking_score_is_probability": False,
             },
         )
@@ -648,6 +653,10 @@ async def serve_recommendations(
     except Exception:
         await experiment_repository.rollback()
         raise
+    record_operation("recommendation_request")
+    record_operation("impression_write", "completed")
+    if decision:
+        record_operation("promotion_decision", "offered" if decision.offered else "not_offered")
     return ServingResult(
         request_id,
         user_id,
@@ -770,6 +779,9 @@ async def ingest_event(
     await repository.add_event(event)
     attribution = await attribute_event(repository, event)
     await repository.commit()
+    record_operation("event_ingestion")
+    if attribution:
+        record_operation("attribution_creation")
     return event, attribution, False
 
 

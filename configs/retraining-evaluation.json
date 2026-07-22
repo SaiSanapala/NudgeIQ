@@ -1,0 +1,22 @@
+{
+  "model_kind": "popularity",
+  "model_configuration": {
+    "weights": {"view": 1.0, "click": 2.0, "add_to_cart": 4.0, "purchase": 8.0, "rating": 1.0},
+    "half_life_days": 30.0,
+    "min_interactions": 1
+  },
+  "eligibility": {
+    "exclude_inactive": true,
+    "exclude_purchased": true,
+    "exclude_all_interacted": false,
+    "exclusions": []
+  },
+  "validation_split": "validation",
+  "promotion_gates": {
+    "recall_at_20": {"mode": "max_regression", "threshold": 0.01},
+    "user_coverage_at_20": {"mode": "min", "threshold": 0.80},
+    "catalog_coverage_at_20": {"mode": "min", "threshold": 0.05}
+  },
+  "register_mlflow_candidate": true,
+  "create_shadow_when_shadow_only": false
+}

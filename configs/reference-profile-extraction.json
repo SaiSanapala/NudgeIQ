@@ -1,0 +1,8 @@
+{
+  "enabled": true,
+  "minimum_sample_size": 20,
+  "source_split": "train",
+  "histogram_bins": 10,
+  "test_split_prohibited": true,
+  "artifact_retention": "retain_all_versions"
+}

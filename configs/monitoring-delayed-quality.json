@@ -1,0 +1,13 @@
+{
+  "enabled": true,
+  "minimum_sample_size": 20,
+  "time_window": "7d",
+  "reference_source": "persisted live impressions and attributed events",
+  "data_source": "live",
+  "attribution_window_seconds": 604800,
+  "k_values": [5, 10, 20],
+  "thresholds": {},
+  "severity": "warning",
+  "insufficient_data_behavior": "report_unavailable",
+  "artifact_retention": "operator_managed"
+}

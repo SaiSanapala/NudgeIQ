@@ -31,6 +31,13 @@ class Settings(BaseSettings):
     redis_db: int = Field(default=0, ge=0)
     logging_level: str = "INFO"
     event_future_tolerance_seconds: int = Field(default=300, ge=0, le=86400)
+    prefect_api_url: str = "http://localhost:4200/api"
+    mlflow_tracking_uri: str = "http://localhost:5001"
+    monitoring_artifact_root: str = "artifacts/monitoring"
+    monitoring_config_path: str = "configs/monitoring.json"
+    shadow_artifact_root: str = "artifacts/shadow"
+    shadow_timeout_seconds: float = Field(default=2.0, gt=0.0, le=30.0)
+    feature_snapshot_retention_days: int = Field(default=30, ge=1, le=365)
 
     @computed_field  # type: ignore[prop-decorator]
     @property

@@ -14,6 +14,7 @@ from nudgeiq.experiments.service import (
     serve_recommendations,
 )
 from nudgeiq.models.experiments import ReplayRun, ReplayStatus
+from nudgeiq.monitoring.prometheus import record_operation
 from nudgeiq.recommendation.artifacts import sha256_file
 from nudgeiq.repositories.experiments import ExperimentRepository
 from nudgeiq.repositories.recommendation import RecommendationRepository
@@ -230,6 +231,7 @@ async def execute_replay(
         run.artifact_path = str(destination)
         run.artifact_checksum = sha256_file(manifest_path)
         await repository.commit()
+        record_operation("replay_run", run.status.value)
         return run
     except Exception as error:
         await repository.rollback()
@@ -237,12 +239,24 @@ async def execute_replay(
         run.error_message = str(error)[:2000]
         run.completed_at = datetime.now(UTC)
         await repository.commit()
+        record_operation("replay_run", "failed")
         raise
 
 
 async def analyze_replay(
     repository: ExperimentRepository, run: ReplayRun, artifact_root: Path
 ) -> Any:
+    if run.status is not ReplayStatus.COMPLETED:
+        raise ValueError("only a completed replay is suitable for experiment analysis")
+    if not run.artifact_path or not run.artifact_checksum:
+        raise ValueError("replay analysis requires a checksummed replay artifact")
+    manifest = Path(run.artifact_path) / "manifest.json"
+    if not manifest.is_file() or sha256_file(manifest) != run.artifact_checksum:
+        raise ValueError("replay artifact checksum verification failed")
+    if run.processed_event_count + run.failed_event_count != int(
+        run.checkpoint.get("source_event_count", run.processed_event_count + run.failed_event_count)
+    ):
+        raise ValueError("replay source-event reconciliation failed")
     return await analyze_experiment(
         repository, run.experiment_id, artifact_root=artifact_root, replay=True
     )

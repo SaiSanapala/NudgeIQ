@@ -4,6 +4,7 @@ import hashlib
 import json
 import pickle
 import platform
+import time
 from datetime import UTC, datetime
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
@@ -80,6 +81,7 @@ def save_model(model: Any, path: str | Path, metadata: dict[str, Any]) -> dict[s
 
 
 def load_model(path: str | Path, expected_type: type[T] | None = None) -> tuple[T, dict[str, Any]]:  # noqa: UP047
+    started = time.perf_counter()
     directory = Path(path)
     manifest_path = directory / "manifest.json"
     state_path = directory / "model.pkl"
@@ -101,6 +103,7 @@ def load_model(path: str | Path, expected_type: type[T] | None = None) -> tuple[
     manifest_checksum = sha256_file(manifest_path)
     cache_key = (str(directory.resolve()), manifest_checksum)
     model = _MODEL_CACHE.get(cache_key)
+    cache_status = "hit" if model is not None else "miss"
     if model is None:
         try:
             with state_path.open("rb") as file:
@@ -115,4 +118,8 @@ def load_model(path: str | Path, expected_type: type[T] | None = None) -> tuple[
     if manifest.get("model_version") != model.model_version:
         raise ArtifactError("artifact manifest model version does not match serialized model")
     manifest["manifest_checksum"] = manifest_checksum
+    from nudgeiq.monitoring.prometheus import ARTIFACT_LATENCY, ARTIFACT_LOADS
+
+    ARTIFACT_LOADS.labels("model", cache_status).inc()
+    ARTIFACT_LATENCY.labels("model").observe(time.perf_counter() - started)
     return model, manifest

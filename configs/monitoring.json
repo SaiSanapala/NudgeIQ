@@ -1,0 +1,14 @@
+{
+  "minimum_sample_size": 20,
+  "healthy_checks_to_resolve": 2,
+  "replay_stall_seconds": 3600,
+  "numeric_drift": {"method": "psi", "warning": 0.10, "critical": 0.25},
+  "categorical_drift": {"method": "jensen_shannon", "warning": 0.10, "critical": 0.25},
+  "rules": [
+    {"metric": "rejection_rate", "threshold": 0.02, "comparison": "max", "severity": "critical", "minimum_sample_size": 20, "response_recommendation": "inspect event rejections and upstream schema"},
+    {"metric": "unknown_item_rate", "threshold": 0.01, "comparison": "max", "severity": "warning", "minimum_sample_size": 20, "response_recommendation": "refresh catalog and validate source item IDs"},
+    {"metric": "duplicate_rate", "threshold": 0.005, "comparison": "max", "severity": "warning", "minimum_sample_size": 20, "response_recommendation": "inspect producer retry and idempotency behavior"},
+    {"metric": "future_timestamp_rate", "threshold": 0.0, "comparison": "max", "severity": "critical", "minimum_sample_size": 1, "response_recommendation": "verify producer clocks and quarantine invalid events"},
+    {"metric": "empty_recommendation_rate", "threshold": 0.05, "comparison": "max", "severity": "critical", "minimum_sample_size": 20, "response_recommendation": "inspect retrieval artifacts, eligibility, and catalog state"}
+  ]
+}

@@ -11,6 +11,8 @@ from starlette import status
 
 from nudgeiq.api.data_routes import router as data_router
 from nudgeiq.api.experiment_routes import router as experiment_router
+from nudgeiq.api.monitoring_routes import router as monitoring_router
+from nudgeiq.api.operations_routes import router as operations_router
 from nudgeiq.api.ranking_routes import router as ranking_router
 from nudgeiq.api.recommendation_routes import router as recommendation_router
 from nudgeiq.api.routes import router
@@ -19,6 +21,7 @@ from nudgeiq.cache.client import RedisClient
 from nudgeiq.core.logging import configure_logging
 from nudgeiq.core.request_id import RequestIdMiddleware
 from nudgeiq.database.session import Database
+from nudgeiq.monitoring.prometheus import instrument_http
 from nudgeiq.settings import Settings, get_settings
 
 logger = logging.getLogger(__name__)
@@ -49,12 +52,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.add_middleware(RequestIdMiddleware)
+    app.middleware("http")(instrument_http)
     app.include_router(router)
     app.include_router(data_router)
     app.include_router(recommendation_router)
     app.include_router(ranking_router)
     app.include_router(uplift_router)
     app.include_router(experiment_router)
+    app.include_router(monitoring_router)
+    app.include_router(operations_router)
     _register_exception_handlers(app)
     return app
 

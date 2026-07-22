@@ -117,9 +117,8 @@ retraining. Product/context metadata remains limited by anonymized Retailrocket 
 
 ## Later work (not implemented)
 
-Any Milestone 8 work must begin with a separate approved specification. Milestone 7 does not add
-adaptive allocation, automated retraining, a frontend, Kafka, Kubernetes, or causal claims from
-replay.
+Milestone 8 does not add adaptive allocation, a frontend, Kafka, Kubernetes, or causal claims from
+replay. Those remain outside the approved scope.
 ## Milestone 3 operational baseline workflow
 
 Baseline training is now intentionally bound to persisted PostgreSQL split assignments. Production commands require a dataset version and always join `interactions` to `split_assignments` using that version; training accepts only the persisted `train` split and a cutoff can only further restrict it. Validation and test rows cannot enter a training query.
@@ -198,3 +197,35 @@ Administrative endpoints cover `/experiments`, `/replay-runs`, assignments, vari
 guardrails, SRM, and controlled lifecycle transitions. Full contracts, attribution windows,
 statistics, replay semantics, and failure behavior are in
 [docs/experimentation.md](docs/experimentation.md).
+
+## Milestone 8 operations
+
+Milestone 8 adds Prometheus-compatible `/metrics`, versioned batch monitoring and drift reports,
+managed feature-reference profiles, deduplicated alert lifecycles, Prefect 3 flows,
+non-authoritative MLflow tracking, validation-only promotion gates, manual approval, audited
+rollback, automatic sampled same-request shadow execution, a top-level retraining-evaluation flow,
+and sustained Locust scenarios. Generated monitoring, reference, promotion, shadow, MLflow, and
+load artifacts remain Git-ignored.
+
+```bash
+docker compose up -d --build
+python -m nudgeiq.monitoring.cli system --window 1h
+python -m nudgeiq.monitoring.cli data-quality --window 24h
+python -m nudgeiq.monitoring.cli recommendations --window 24h
+python -m nudgeiq.monitoring.cli build-reference MODEL_VERSION --source-split train
+python -m nudgeiq.monitoring.cli delayed-quality --window 24h
+python -m nudgeiq.monitoring.cli retrieval-sources --window 24h
+python -m nudgeiq.monitoring.cli popularity-bands --window 24h
+python -m nudgeiq.pipelines.cli retraining-evaluation retrieval \
+  --dataset-version DATASET_VERSION --config configs/retraining-evaluation.json
+python -m nudgeiq.pipelines.cli evaluate-promotion CANDIDATE INCUMBENT \
+  --model-type ranking --candidate-metrics candidate.json --incumbent-metrics incumbent.json
+```
+
+See [monitoring and drift](docs/monitoring.md), [Prefect and MLflow](docs/orchestration.md),
+[promotion and rollback](docs/model-promotion.md), [load testing](docs/load-testing.md), the
+[runbooks](docs/runbooks.md), and the measured
+[production-readiness report](docs/production-readiness.md). Candidate activation always requires
+an explicit named approval. MLflow cannot activate a model by itself. TEST data is not used for
+routine monitoring-driven selection. The readiness report records measured synthetic-fixture
+evidence and remaining production-environment limitations.

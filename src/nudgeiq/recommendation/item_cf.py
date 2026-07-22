@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from hashlib import sha256
 
 import numpy as np
-from scipy.sparse import csr_matrix  # type: ignore[import-untyped]
+from scipy.sparse import csr_matrix
 
 from nudgeiq.recommendation.eligibility import eligible_items
 from nudgeiq.recommendation.popularity import DEFAULT_WEIGHTS, PopularityRecommender, event_weight

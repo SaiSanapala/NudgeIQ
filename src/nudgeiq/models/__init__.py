@@ -23,6 +23,17 @@ from nudgeiq.models.experiments import (
     RecommendationRequest,
     ReplayRun,
 )
+from nudgeiq.models.operations import (
+    Alert,
+    DriftReferenceProfile,
+    FeatureSnapshot,
+    ModelPromotionDecision,
+    MonitoringMetric,
+    MonitoringRun,
+    PipelineRun,
+    ShadowDeployment,
+    ShadowRun,
+)
 from nudgeiq.models.recommendation import (
     AnalysisRun,
     EvaluationResult,
@@ -59,4 +70,13 @@ __all__ = [
     "TargetingPolicyVersion",
     "UpliftDatasetVersion",
     "AttributionResult",
+    "Alert",
+    "DriftReferenceProfile",
+    "FeatureSnapshot",
+    "ModelPromotionDecision",
+    "MonitoringMetric",
+    "MonitoringRun",
+    "PipelineRun",
+    "ShadowDeployment",
+    "ShadowRun",
 ]

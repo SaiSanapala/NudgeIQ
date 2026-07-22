@@ -1,0 +1,10 @@
+{
+  "enabled": true,
+  "minimum_sample_size": 20,
+  "time_window": "7d",
+  "reference_source": "persisted recommendation provenance",
+  "thresholds": {},
+  "severity": "warning",
+  "insufficient_data_behavior": "report_unavailable",
+  "artifact_retention": "operator_managed"
+}

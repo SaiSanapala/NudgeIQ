@@ -1,0 +1,30 @@
+{
+  "retrieval": {
+    "candidate_recall_at_100": {"mode": "max_regression", "threshold": 0.01},
+    "user_coverage": {"mode": "min", "threshold": 0.90},
+    "catalog_coverage": {"mode": "min", "threshold": 0.10},
+    "runtime_seconds": {"mode": "max", "threshold": 3600},
+    "critical_drift_count": {"mode": "max", "threshold": 0}
+  },
+  "ranking": {
+    "ndcg_at_10": {"mode": "max_regression", "threshold": 0.005},
+    "recall_at_20": {"mode": "max_regression", "threshold": 0.01},
+    "long_tail_exposure": {"mode": "min", "threshold": 0.05},
+    "inference_latency_ms": {"mode": "max", "threshold": 100},
+    "feature_missingness_rate": {"mode": "max", "threshold": 0.05},
+    "critical_segment_regression": {"mode": "max", "threshold": 0.01}
+  },
+  "uplift": {
+    "qini": {"mode": "min", "threshold": 0.0},
+    "policy_value": {"mode": "min", "threshold": 0.0},
+    "positive_uplift_rate": {"mode": "min", "threshold": 0.01},
+    "treatment_effect_calibration_error": {"mode": "max", "threshold": 0.10},
+    "promotion_cost": {"mode": "max", "threshold": 1000000}
+  },
+  "policy": {
+    "expected_incremental_profit": {"mode": "min", "threshold": 0.0},
+    "promotion_rate": {"mode": "max", "threshold": 0.50},
+    "budget_utilization": {"mode": "max", "threshold": 1.0},
+    "guardrail_failure_count": {"mode": "max", "threshold": 0}
+  }
+}

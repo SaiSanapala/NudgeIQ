@@ -1,0 +1,12 @@
+{
+  "enabled": true,
+  "minimum_sample_size": 20,
+  "time_window": "7d",
+  "reference_source": "approved active reference profile",
+  "numeric_drift": {"method": "psi", "warning": 0.10, "critical": 0.25},
+  "categorical_drift": {"method": "jensen_shannon", "warning": 0.10, "critical": 0.25},
+  "thresholds": {},
+  "severity": "warning",
+  "insufficient_data_behavior": "report_unavailable",
+  "artifact_retention": "operator_managed"
+}

@@ -9,8 +9,15 @@ from sqlalchemy.exc import SQLAlchemyError
 from nudgeiq.api.schemas import DependencyCheck, HealthResponse, ReadinessResponse
 from nudgeiq.cache.client import RedisClient
 from nudgeiq.database.session import Database
+from nudgeiq.monitoring.prometheus import metrics_response
 
 router = APIRouter(tags=["operations"])
+
+
+@router.get("/metrics", include_in_schema=False)
+async def metrics() -> Response:
+    """Expose low-cardinality Prometheus-compatible process metrics."""
+    return metrics_response()
 
 
 @router.get("/health", response_model=HealthResponse)
