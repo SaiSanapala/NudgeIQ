@@ -2,6 +2,7 @@
 
 import json
 import time
+from collections import Counter
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
@@ -42,12 +43,14 @@ from nudgeiq.models.experiments import (
 )
 from nudgeiq.models.recommendation import TrainingStatus
 from nudgeiq.monitoring.prometheus import record_operation
+from nudgeiq.monitoring.snapshots import exact_feature_snapshot
 from nudgeiq.ranking.features import ranking_features
 from nudgeiq.ranking.schemas import RankingRow
 from nudgeiq.recommendation.artifacts import ArtifactError, load_model, sha256_file
 from nudgeiq.recommendation.schemas import EligibilityPolicy, TrainingEvent
 from nudgeiq.repositories.experiments import ExperimentRepository
 from nudgeiq.repositories.recommendation import RecommendationRepository
+from nudgeiq.retrieval.analysis import popularity_bands
 from nudgeiq.retrieval.service import load_generator
 from nudgeiq.uplift.policy import incremental_profit_scores
 from nudgeiq.uplift.schemas import PromotionConfiguration, UpliftRow
@@ -218,6 +221,7 @@ async def transition_experiment(
         await validate_experiment_artifacts(repository, recommendation_repository, identifier)
     experiment.status = target
     await repository.commit()
+    await repository.session.refresh(experiment)
     return experiment
 
 
@@ -338,6 +342,8 @@ class ServingResult:
     latency_ms: float
     cache_status: str
     fallback_reason: str | None
+    feature_snapshots: tuple[dict[str, Any], ...]
+    candidate_evidence: tuple[dict[str, Any], ...]
 
 
 async def _promotion_decision(
@@ -348,9 +354,9 @@ async def _promotion_decision(
     top_item_id: str | None,
     history: list[TrainingEvent],
     now: datetime,
-) -> PromotionDecision | None:
+) -> tuple[PromotionDecision | None, dict[str, Any] | None]:
     if not variant.promotion_enabled:
-        return None
+        return None, None
     if not variant.uplift_model_version_id or not variant.targeting_policy_version_id:
         raise ValueError("promotion variant is missing required versions")
     model_record = await recommendation_repository.get_model(variant.uplift_model_version_id)
@@ -422,7 +428,7 @@ async def _promotion_decision(
             treated_probability * row.expected_order_value * promotion.discount_percentage
         )
         offered = offered and expected_cost <= float(config["maximum_budget"])
-    return PromotionDecision(
+    decision = PromotionDecision(
         promotion_decision_id=_identifier("promotion-decision", request_id),
         recommendation_request_id=request_id,
         user_id=user_id,
@@ -447,6 +453,23 @@ async def _promotion_decision(
         },
         metadata_={},
     )
+    snapshot = exact_feature_snapshot(
+        request_id=request_id,
+        model_version_id=variant.uplift_model_version_id,
+        entity_id=item_id,
+        feature_set_version=str(
+            model_record.configuration.get("feature_set_version", "uplift-features-v1")
+        ),
+        feature_registry_version=str(
+            model_record.configuration.get("feature_set_version", "uplift-features-v1")
+        ),
+        feature_order=tuple(model.feature_order),
+        features=features,
+        prediction_timestamp=now,
+        source="live",
+        schema_version="uplift-feature-snapshot-v1",
+    )
+    return decision, snapshot
 
 
 async def serve_recommendations(
@@ -496,6 +519,8 @@ async def serve_recommendations(
                 prior.latency_ms,
                 "idempotent_replay",
                 prior.fallback_reason,
+                (),
+                (),
             )
     started = time.perf_counter()
     now = event_time or datetime.now(UTC)
@@ -540,6 +565,7 @@ async def serve_recommendations(
     # so feature construction must remove later TRAIN events even though the frozen retrieval
     # artifacts are the documented point-in-time approximation.
     history = [event for event in persisted_history if event.timestamp <= now]
+    feature_snapshots: list[dict[str, Any]] = []
     scored: list[tuple[Any, float]] = [
         (candidate, sum(candidate.normalized_source_scores.values())) for candidate in candidates
     ]
@@ -567,10 +593,44 @@ async def serve_recommendations(
             )
             for candidate in candidates
         ]
+        feature_set_version = str(
+            ranker_record.configuration.get("feature_set_version", "ranking-features-v1")
+        )
+        feature_registry_version = str(
+            manifest.get("feature_registry_version", feature_set_version)
+        )
+        feature_snapshots.extend(
+            exact_feature_snapshot(
+                request_id="pending",
+                model_version_id=variant.ranking_model_version_id,
+                entity_id=row.item_id,
+                feature_set_version=feature_set_version,
+                feature_registry_version=feature_registry_version,
+                feature_order=tuple(ranker.feature_order),
+                features=row.features,
+                prediction_timestamp=now,
+                source="replay" if event_time else "live",
+                schema_version="ranking-feature-snapshot-v1",
+            )
+            for row in rows
+        )
         scores = ranker.predict(rows)
         scored = list(zip(candidates, (float(value) for value in scores), strict=True))
     scored.sort(key=lambda item: (-item[1], item[0].item_id))
     request_id = _identifier("request", idempotency_key) if idempotency_key else str(uuid4())
+    for payload in feature_snapshots:
+        payload["recommendation_request_id"] = request_id
+        checksum_payload = {
+            key: value for key, value in payload.items() if key != "snapshot_checksum"
+        }
+        payload["snapshot_checksum"] = sha256(
+            json.dumps(
+                checksum_payload,
+                sort_keys=True,
+                separators=(",", ":"),
+                default=str,
+            ).encode()
+        ).hexdigest()
     recommendations = tuple(
         ServedRecommendation(
             candidate.item_id,
@@ -591,7 +651,7 @@ async def serve_recommendations(
         )
         for rank, (candidate, score) in enumerate(scored[:limit], start=1)
     )
-    decision = await _promotion_decision(
+    decision, uplift_snapshot = await _promotion_decision(
         recommendation_repository,
         variant,
         user_id,
@@ -600,6 +660,8 @@ async def serve_recommendations(
         history,
         now,
     )
+    if uplift_snapshot:
+        feature_snapshots.append(uplift_snapshot)
     latency_ms = (time.perf_counter() - started) * 1000
     resolved_fallback_reason = fallback_reason or (
         None if recommendations else "empty_candidate_pool"
@@ -647,6 +709,26 @@ async def serve_recommendations(
         )
         for item in recommendations
     ]
+    bands = popularity_bands(dict(Counter(event.item_id for event in persisted_history)))
+    profile_version = f"train-popularity:{retrieval_record.dataset_version_id}"
+    candidate_evidence = tuple(
+        {
+            "recommendation_request_id": request_id,
+            "user_id": user_id,
+            "item_id": candidate.item_id,
+            "candidate_rank": rank,
+            "retrieval_sources": list(candidate.retrieval_sources),
+            "source_ranks": candidate.source_ranks,
+            "source_scores": candidate.source_scores,
+            "source_model_versions": candidate.model_versions,
+            "retrieval_configuration_id": variant.retrieval_configuration_id,
+            "eligible": True,
+            "popularity_profile_version": profile_version,
+            "popularity_band": bands.get(candidate.item_id, "long_tail"),
+            "generated_at": candidate.generated_at,
+        }
+        for rank, candidate in enumerate(candidates, start=1)
+    )
     try:
         await experiment_repository.add_serving_records(request, impressions, decision)
         await experiment_repository.commit()
@@ -673,6 +755,8 @@ async def serve_recommendations(
         latency_ms,
         "miss",
         resolved_fallback_reason,
+        tuple(feature_snapshots),
+        candidate_evidence,
     )
 
 

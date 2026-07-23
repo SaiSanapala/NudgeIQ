@@ -27,6 +27,7 @@ from nudgeiq.models.operations import (
     MonitoringMetric,
     MonitoringRun,
     PipelineRun,
+    RecommendationCandidate,
     ShadowDeployment,
     ShadowRun,
 )
@@ -182,6 +183,23 @@ class MonitoringRepository:
                 )
             ).all()
         )
+        request_ids = [item.recommendation_request_id for item in requests]
+        candidates = (
+            list(
+                (
+                    await self.session.scalars(
+                        select(RecommendationCandidate)
+                        .where(RecommendationCandidate.recommendation_request_id.in_(request_ids))
+                        .order_by(
+                            RecommendationCandidate.recommendation_request_id,
+                            RecommendationCandidate.candidate_rank,
+                        )
+                    )
+                ).all()
+            )
+            if request_ids
+            else []
+        )
         events = list(
             (
                 await self.session.scalars(
@@ -314,6 +332,7 @@ class MonitoringRepository:
             "request_count": request_count,
             "requests": requests,
             "impressions": impressions,
+            "candidates": candidates,
             "events": events,
             "events_ingestion_order": events_ingestion_order,
             "rejections": rejections,

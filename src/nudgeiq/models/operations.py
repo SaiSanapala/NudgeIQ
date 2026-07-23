@@ -291,20 +291,64 @@ class FeatureSnapshot(Base):
         UniqueConstraint(
             "recommendation_request_id",
             "model_version_id",
-            name="uq_feature_snapshot_request_model",
+            "entity_id",
+            name="uq_feature_snapshot_request_model_entity",
         ),
     )
 
     feature_snapshot_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     recommendation_request_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     model_version_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    entity_id: Mapped[str] = mapped_column(String(128), nullable=False)
     feature_set_version: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    feature_registry_version: Mapped[str] = mapped_column(String(64), nullable=False)
     source: Mapped[str] = mapped_column(String(32), nullable=False)
     feature_order: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
     features: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    feature_types: Mapped[dict[str, str]] = mapped_column(JSONB, nullable=False)
+    missing_indicators: Mapped[dict[str, bool]] = mapped_column(JSONB, nullable=False)
+    default_indicators: Mapped[dict[str, bool]] = mapped_column(JSONB, nullable=False)
+    prediction_timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    schema_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    snapshot_checksum: Mapped[str] = mapped_column(String(64), nullable=False)
     captured_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, index=True
     )
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, index=True
+    )
+
+
+class RecommendationCandidate(Base):
+    """Bounded retrieval evidence; candidates are deliberately not impressions."""
+
+    __tablename__ = "recommendation_candidates"
+    __table_args__ = (
+        UniqueConstraint(
+            "recommendation_request_id",
+            "item_id",
+            name="uq_recommendation_candidate_request_item",
+        ),
+    )
+
+    recommendation_candidate_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    recommendation_request_id: Mapped[str] = mapped_column(
+        ForeignKey("recommendation_requests.recommendation_request_id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    user_id: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    item_id: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    candidate_rank: Mapped[int] = mapped_column(Integer, nullable=False)
+    retrieval_sources: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
+    source_ranks: Mapped[dict[str, int]] = mapped_column(JSONB, nullable=False)
+    source_scores: Mapped[dict[str, float]] = mapped_column(JSONB, nullable=False)
+    source_model_versions: Mapped[dict[str, str]] = mapped_column(JSONB, nullable=False)
+    retrieval_configuration_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    eligible: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    popularity_profile_version: Mapped[str] = mapped_column(String(128), nullable=False)
+    popularity_band: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     expires_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, index=True
     )

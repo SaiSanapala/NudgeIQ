@@ -216,6 +216,10 @@ python -m nudgeiq.monitoring.cli build-reference MODEL_VERSION --source-split tr
 python -m nudgeiq.monitoring.cli delayed-quality --window 24h
 python -m nudgeiq.monitoring.cli retrieval-sources --window 24h
 python -m nudgeiq.monitoring.cli popularity-bands --window 24h
+python -m nudgeiq.monitoring.cli cleanup-serving-evidence
+python -m nudgeiq.shadow.cli cleanup --dry-run
+python -m nudgeiq.shadow.cli cleanup
+python -m nudgeiq.pipelines.cli cleanup-test-registry --dry-run
 python -m nudgeiq.pipelines.cli retraining-evaluation retrieval \
   --dataset-version DATASET_VERSION --config configs/retraining-evaluation.json
 python -m nudgeiq.pipelines.cli evaluate-promotion CANDIDATE INCUMBENT \

@@ -19,12 +19,19 @@ from nudgeiq.monitoring.reference_profiles import (
 from nudgeiq.monitoring.repositories import MonitoringRepository
 from nudgeiq.monitoring.schemas import MonitoringWindow
 from nudgeiq.monitoring.service import load_monitoring_configuration, run_monitoring
+from nudgeiq.monitoring.snapshots import cleanup_serving_evidence
 from nudgeiq.repositories.recommendation import RecommendationRepository
 from nudgeiq.settings import get_settings
 
 
 async def _run(args: argparse.Namespace) -> Any:
     settings = get_settings()
+    if args.command == "cleanup-serving-evidence":
+        return await cleanup_serving_evidence(
+            settings.database_url,
+            before=datetime.now(UTC),
+            dry_run=not args.apply,
+        )
     database = Database(settings.database_url)
     try:
         async with database.session_factory() as session:
@@ -237,6 +244,12 @@ def main() -> None:
     suppress.add_argument("--expires-in-seconds", type=int)
     unsuppress = commands.add_parser("unsuppress-alert")
     unsuppress.add_argument("alert_id")
+    cleanup = commands.add_parser("cleanup-serving-evidence")
+    cleanup.add_argument(
+        "--apply",
+        action="store_true",
+        help="delete expired detailed evidence; the default is a dry run",
+    )
     args = parser.parse_args()
     try:
         print(json.dumps(asyncio.run(_run(args)), indent=2, default=str))

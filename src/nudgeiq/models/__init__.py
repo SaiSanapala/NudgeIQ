@@ -31,6 +31,7 @@ from nudgeiq.models.operations import (
     MonitoringMetric,
     MonitoringRun,
     PipelineRun,
+    RecommendationCandidate,
     ShadowDeployment,
     ShadowRun,
 )
@@ -73,6 +74,7 @@ __all__ = [
     "Alert",
     "DriftReferenceProfile",
     "FeatureSnapshot",
+    "RecommendationCandidate",
     "ModelPromotionDecision",
     "MonitoringMetric",
     "MonitoringRun",

@@ -3,7 +3,7 @@
 import argparse
 import subprocess
 import uuid
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -31,6 +31,9 @@ from nudgeiq.experiments.service import (
 )
 from nudgeiq.main import create_app
 from nudgeiq.models.experiments import ExperimentStatus, ReplayStatus
+from nudgeiq.monitoring.repositories import MonitoringRepository
+from nudgeiq.monitoring.schemas import MonitoringWindow
+from nudgeiq.monitoring.service import run_monitoring
 from nudgeiq.recommendation.schemas import EligibilityPolicy
 from nudgeiq.recommendation.service import train_from_persisted_split
 from nudgeiq.replay import cli as replay_cli
@@ -324,6 +327,75 @@ async def test_experiment_serving_event_attribution_and_replay(
                 experiments, recommendations, replay, environment="development"
             )
             assert rerun.processed_event_count == replay.processed_event_count
+            processed_before_resume = replay.processed_event_count
+            requests_before_resume = replay.request_count
+            replay.status = ReplayStatus.RUNNING
+            replay.completed_at = None
+            replay.checkpoint = {
+                **replay.checkpoint,
+                "heartbeat_at": (datetime.now(UTC) - timedelta(hours=2)).isoformat(),
+                "processed_event_count": replay.processed_event_count,
+            }
+            await experiments.commit()
+            stale_monitor = await run_monitoring(
+                MonitoringRepository(session),
+                monitoring_type="replay_integrity",
+                window=MonitoringWindow(datetime(2000, 1, 1, tzinfo=UTC), datetime.now(UTC)),
+                configuration={
+                    "minimum_sample_size": 1,
+                    "stalled_after_seconds": 60,
+                    "source_event_count": (
+                        replay.processed_event_count + replay.failed_event_count
+                    ),
+                },
+                artifact_root=tmp_path / "stalled-replay-monitoring",
+                subject={"replay_run_id": replay.replay_run_id},
+            )
+            stale_metrics = {
+                metric.metric_name: metric
+                for metric in await MonitoringRepository(session).metrics_for_run(
+                    stale_monitor.monitoring_run_id
+                )
+            }
+            assert stale_metrics["replay_integrity.stalled_runs"].status == "breach"
+            assert (
+                stale_metrics["replay_integrity.suitable_for_analysis"].status
+                == "invalid_for_analysis"
+            )
+            replay = await execute_replay(
+                experiments, recommendations, replay, environment="development"
+            )
+            assert replay.status in {
+                ReplayStatus.COMPLETED,
+                ReplayStatus.COMPLETED_WITH_ERRORS,
+            }
+            assert replay.processed_event_count == processed_before_resume
+            assert replay.request_count == requests_before_resume
+            recovered_monitor = await run_monitoring(
+                MonitoringRepository(session),
+                monitoring_type="replay_integrity",
+                window=MonitoringWindow(
+                    datetime(2000, 1, 1, tzinfo=UTC),
+                    datetime.now(UTC) + timedelta(seconds=1),
+                ),
+                configuration={
+                    "minimum_sample_size": 1,
+                    "stalled_after_seconds": 60,
+                    "source_event_count": (
+                        replay.processed_event_count + replay.failed_event_count
+                    ),
+                },
+                artifact_root=tmp_path / "recovered-replay-monitoring",
+                subject={"replay_run_id": replay.replay_run_id},
+            )
+            recovered_metrics = {
+                metric.metric_name: metric
+                for metric in await MonitoringRepository(session).metrics_for_run(
+                    recovered_monitor.monitoring_run_id
+                )
+            }
+            assert recovered_metrics["replay_integrity.stalled_runs"].status == "healthy"
+            assert recovered_metrics["replay_integrity.suitable_for_analysis"].status == "healthy"
 
         cli_validation = await experiment_cli._run(
             argparse.Namespace(command="validate", experiment_id=record.experiment_id)

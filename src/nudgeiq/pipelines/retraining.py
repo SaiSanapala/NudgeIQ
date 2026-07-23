@@ -129,6 +129,7 @@ async def retraining_evaluation(
         trigger="prefect_or_cli",
         configuration=identity,
     )
+    run_identifier = run.pipeline_run_id
     if run.status in {
         RunStatus.COMPLETED.value,
         RunStatus.COMPLETED_WITH_WARNINGS.value,
@@ -406,7 +407,7 @@ async def retraining_evaluation(
         return run
     except Exception as error:
         await operations.rollback()
-        persisted = await operations.get_pipeline_run(run.pipeline_run_id)
+        persisted = await operations.get_pipeline_run(run_identifier)
         if persisted:
             persisted.status = RunStatus.FAILED.value
             persisted.error_message = str(error)[:2000]

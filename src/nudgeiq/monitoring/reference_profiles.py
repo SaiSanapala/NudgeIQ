@@ -350,10 +350,54 @@ async def current_feature_values(
                 "instrument the model input with its feature-set version"
             )
         }
+    expected_feature_set = str(model.configuration.get("feature_set_version", ""))
+    expected_registry = str(
+        model.configuration.get("feature_registry_version", expected_feature_set)
+    )
+    expected_order = list(model.configuration.get("feature_order", []))
+    for item in snapshots:
+        if expected_feature_set and item.feature_set_version != expected_feature_set:
+            return {}, {"*": "current snapshot feature-set version does not match model"}
+        if expected_registry and item.feature_registry_version != expected_registry:
+            return {}, {"*": "current snapshot feature-registry version does not match model"}
+        if expected_order and item.feature_order != expected_order:
+            return {}, {"*": "current snapshot feature ordering does not match model"}
+        checksum_payload = {
+            "recommendation_request_id": item.recommendation_request_id,
+            "model_version_id": item.model_version_id,
+            "entity_id": item.entity_id,
+            "feature_set_version": item.feature_set_version,
+            "feature_registry_version": item.feature_registry_version,
+            "feature_order": item.feature_order,
+            "features": item.features,
+            "feature_types": item.feature_types,
+            "missing_indicators": item.missing_indicators,
+            "default_indicators": item.default_indicators,
+            "prediction_timestamp": item.prediction_timestamp,
+            "source": item.source,
+            "schema_version": item.schema_version,
+        }
+        checksum = sha256(
+            json.dumps(
+                checksum_payload,
+                sort_keys=True,
+                separators=(",", ":"),
+                default=str,
+            ).encode()
+        ).hexdigest()
+        if checksum != item.snapshot_checksum:
+            return {}, {"*": "current snapshot checksum verification failed"}
     feature_sets = {item.feature_set_version for item in snapshots}
     if len(feature_sets) != 1:
         return {}, {"*": "current window mixes feature-set versions"}
     names = snapshots[0].feature_order
     if any(item.feature_order != names for item in snapshots):
         return {}, {"*": "current feature ordering is inconsistent"}
+    for item in snapshots:
+        for name in names:
+            value = item.features.get(name)
+            expected_type = item.feature_types.get(name)
+            actual_type = "null" if value is None else type(value).__name__
+            if expected_type != actual_type:
+                return {}, {name: "current snapshot feature type metadata is incompatible"}
     return {name: [item.features.get(name) for item in snapshots] for name in names}, {}

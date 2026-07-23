@@ -322,12 +322,15 @@ async def test_ranking_production_flow(service_settings: Settings, tmp_path: Pat
                 == 404
             )
             model_file = Path(model_record.artifact_path) / "model.pkl"
+            original_model = model_file.read_bytes()
             model_file.write_bytes(b"corrupt")
             assert (
                 client.get(f"/ranking-models/{model_record.model_version_id}/features").status_code
                 == 409
             )
+            model_file.write_bytes(original_model)
             dataset_file = Path(ranking_record.artifact_path) / "summary.json"
+            original_summary = dataset_file.read_bytes()
             dataset_file.write_bytes(b"corrupt")
             assert (
                 client.get(
@@ -335,6 +338,7 @@ async def test_ranking_production_flow(service_settings: Settings, tmp_path: Pat
                 ).status_code
                 == 409
             )
+            dataset_file.write_bytes(original_summary)
     finally:
         await database.dispose()
 

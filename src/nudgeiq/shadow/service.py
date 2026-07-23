@@ -12,6 +12,7 @@ from typing import Any
 
 from nudgeiq.database.session import Database
 from nudgeiq.models.operations import ShadowDeployment, ShadowDeploymentStatus, ShadowRun
+from nudgeiq.monitoring.prometheus import record_operation
 from nudgeiq.monitoring.repositories import MonitoringRepository
 from nudgeiq.pipelines.shadow import compare_outputs
 from nudgeiq.recommendation.artifacts import ArtifactError, load_model, sha256_file
@@ -142,12 +143,25 @@ async def prepare_shadow_run(
     at: datetime,
 ) -> ShadowRun | None:
     deployment = await operations.active_shadow_deployment(active_retrieval_configuration_id, at)
-    if not deployment or not should_shadow(
+    if not deployment:
+        record_operation("shadow_skip", "no_active_deployment")
+        return None
+    included = {
+        str(value) for value in deployment.eligibility_configuration.get("include_user_ids", [])
+    }
+    excluded = {
+        str(value) for value in deployment.eligibility_configuration.get("exclude_user_ids", [])
+    }
+    if user_id in excluded or (included and user_id not in included):
+        record_operation("shadow_skip", "ineligible")
+        return None
+    if not should_shadow(
         deployment.shadow_deployment_id,
         user_id,
         request_id,
         deployment.traffic_basis_points,
     ):
+        record_operation("shadow_skip", "sampling_exclusion")
         return None
     identifier = _identifier("shadow", [deployment.shadow_deployment_id, request_id])
     existing = await operations.get_shadow(identifier)
@@ -309,65 +323,53 @@ async def cleanup_shadow_artifacts(
     """Bound detailed payloads while retaining database summaries and investigation records."""
     resolved_root = artifact_root.resolve()
     current = now or datetime.now(UTC)
-    candidates: list[tuple[ShadowRun | None, Path, int, datetime]] = []
-    referenced_paths: set[Path] = set()
+    candidates: list[tuple[ShadowRun, Path, int, datetime]] = []
     for run in await operations.list_shadows():
         if run.status in {"pending", "running"} or run.metrics.get("active_investigation"):
             continue
         if not run.artifact_path:
             continue
         path = Path(run.artifact_path).resolve()
-        referenced_paths.add(path)
         if not path.is_relative_to(resolved_root) or path == resolved_root or path.is_symlink():
             continue
         if path.is_dir():
             candidates.append((run, path, _directory_size(path), run.generated_at))
-    if resolved_root.is_dir():
-        for path in resolved_root.iterdir():
-            resolved = path.resolve()
-            if (
-                resolved in referenced_paths
-                or not resolved.is_relative_to(resolved_root)
-                or path.is_symlink()
-                or not path.is_dir()
-            ):
-                continue
-            candidates.append(
-                (
-                    None,
-                    resolved,
-                    _directory_size(resolved),
-                    datetime.fromtimestamp(path.stat().st_mtime, UTC),
-                )
-            )
     candidates.sort(
-        key=lambda item: (item[3], item[0].shadow_run_id if item[0] else item[1].name),
+        key=lambda item: (item[3], item[0].shadow_run_id),
         reverse=True,
     )
-    total = sum(size for _, _, size, _ in candidates)
-    actions: list[dict[str, Any]] = []
-    for position, (candidate_run, path, size, generated_at) in enumerate(candidates):
+    remove_indexes: set[int] = set()
+    retained_indexes: list[int] = []
+    retained_bytes = 0
+    for position, (candidate_run, _, size, generated_at) in enumerate(candidates):
         age = (current - generated_at).days
         age_limit = (
             policy.failed_maximum_age_days
-            if candidate_run is not None and candidate_run.status != "completed"
+            if candidate_run.status != "completed"
             else policy.maximum_age_days
         )
-        remove = (
-            age > age_limit
-            or position >= policy.maximum_execution_count
-            or total > policy.maximum_total_bytes
-        )
-        if not remove:
+        if age > age_limit or position >= policy.maximum_execution_count:
+            remove_indexes.add(position)
+        else:
+            retained_indexes.append(position)
+            retained_bytes += size
+    for position in reversed(retained_indexes):
+        if retained_bytes <= policy.maximum_total_bytes:
+            break
+        remove_indexes.add(position)
+        retained_bytes -= candidates[position][2]
+
+    actions: list[dict[str, Any]] = []
+    for position, (candidate_run, path, size, _) in enumerate(candidates):
+        if position not in remove_indexes:
             continue
         actions.append(
             {
-                "shadow_run_id": candidate_run.shadow_run_id if candidate_run else None,
+                "shadow_run_id": candidate_run.shadow_run_id,
                 "path": str(path),
                 "bytes": size,
             }
         )
-        total -= size
         if not dry_run:
             for item in sorted(path.rglob("*"), reverse=True):
                 if item.is_symlink() or item.is_file():
@@ -375,15 +377,14 @@ async def cleanup_shadow_artifacts(
                 elif item.is_dir():
                     item.rmdir()
             path.rmdir()
-            if candidate_run is not None:
-                candidate_run.metrics = {
-                    **candidate_run.metrics,
-                    "detailed_artifact_retained": False,
-                    "retention_cleaned_at": current.isoformat(),
-                    "retention_cleaned_bytes": size,
-                }
-                candidate_run.artifact_path = None
-                candidate_run.artifact_checksum = None
+            candidate_run.metrics = {
+                **candidate_run.metrics,
+                "detailed_artifact_retained": False,
+                "retention_cleaned_at": current.isoformat(),
+                "retention_cleaned_bytes": size,
+            }
+            candidate_run.artifact_path = None
+            candidate_run.artifact_checksum = None
     if not dry_run:
         await operations.commit()
     return {
@@ -391,7 +392,7 @@ async def cleanup_shadow_artifacts(
         "eligible_artifacts": len(candidates),
         "actions": actions,
         "reclaimed_bytes": sum(item["bytes"] for item in actions),
-        "retained_bytes": total,
+        "retained_bytes": retained_bytes,
         "policy": policy.__dict__,
     }
 

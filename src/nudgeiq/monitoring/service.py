@@ -45,7 +45,10 @@ def monitor_feature_vectors(
         present = [value for value in first + second if value is not None]
         numeric = bool(present) and all(isinstance(value, (int, float)) for value in present)
         method = "psi" if numeric else "jensen_shannon"
-        thresholds = configuration["numeric_drift" if numeric else "categorical_drift"]
+        thresholds = configuration.get(
+            "numeric_drift" if numeric else "categorical_drift",
+            {"warning": 0.1, "critical": 0.25},
+        )
         value = (
             population_stability_index(
                 [float(value) for value in first if value is not None],
@@ -296,10 +299,11 @@ async def run_monitoring(
         overall = (
             "critical"
             if any(
-                metric.status == "breach" and metric.severity == "critical" for metric in metrics
+                metric.status in {"breach", "critical"} and metric.severity == "critical"
+                for metric in metrics
             )
             else "warning"
-            if any(metric.status == "breach" for metric in metrics)
+            if any(metric.status in {"breach", "warning", "critical"} for metric in metrics)
             else "insufficient_data"
             if any(metric.status == "insufficient_data" for metric in metrics)
             else "healthy"
@@ -309,9 +313,10 @@ async def run_monitoring(
             "monitoring_type": monitoring_type,
             "status": overall,
             "window": {"start": window.start.isoformat(), "end": window.end.isoformat()},
-            "sample_size": data["event_count"] + data["request_count"],
+            "sample_size": int(data.get("event_count", 0)) + int(data.get("request_count", 0)),
             "subject": subject,
             "configuration": configuration,
+            "alerts": alerts,
             "limitations": [
                 "drift is diagnostic evidence, not proof of model performance degradation"
             ],

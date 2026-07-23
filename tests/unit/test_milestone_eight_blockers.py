@@ -18,6 +18,7 @@ from nudgeiq.monitoring.advanced import (
 from nudgeiq.monitoring.drift import missingness_change, numeric_wasserstein_distance
 from nudgeiq.monitoring.reference_profiles import compare_reference_profiles
 from nudgeiq.monitoring.repositories import MonitoringRepository
+from nudgeiq.monitoring.snapshots import exact_feature_snapshot
 from nudgeiq.pipelines.promotion import evaluate_promotion_gates
 from nudgeiq.pipelines.registry_reconciliation import reconcile_registry
 from nudgeiq.recommendation.artifacts import ArtifactError, sha256_file
@@ -37,6 +38,99 @@ def test_supplemental_numeric_drift_and_missingness_are_manual() -> None:
     assert numeric_wasserstein_distance([], [1.0]) is None
     assert missingness_change([1, None], [None, None]) == (0.5, 1.0, 0.5, 1.0)
     assert missingness_change([], [1]) == (None, None, None, None)
+
+
+def test_exact_feature_snapshot_preserves_model_order_and_blocks_hidden_truth() -> None:
+    at = datetime(2026, 1, 1, tzinfo=UTC)
+    snapshot = exact_feature_snapshot(
+        request_id="request",
+        model_version_id="ranker",
+        entity_id="item",
+        feature_set_version="features-v1",
+        feature_registry_version="registry-v1",
+        feature_order=("a", "b"),
+        features={"a": 1.0, "b": None},
+        prediction_timestamp=at,
+        source="live",
+    )
+    assert snapshot["feature_order"] == ["a", "b"]
+    assert snapshot["feature_types"] == {"a": "float", "b": "null"}
+    assert snapshot["missing_indicators"] == {"a": False, "b": True}
+    assert len(snapshot["snapshot_checksum"]) == 64
+    with pytest.raises(ValueError, match="order"):
+        exact_feature_snapshot(
+            request_id="request",
+            model_version_id="ranker",
+            entity_id="item",
+            feature_set_version="features-v1",
+            feature_registry_version="registry-v1",
+            feature_order=("a", "b"),
+            features={"b": 1.0, "a": 2.0},
+            prediction_timestamp=at,
+            source="live",
+        )
+    with pytest.raises(ValueError, match="prohibited"):
+        exact_feature_snapshot(
+            request_id="request",
+            model_version_id="uplift",
+            entity_id="item",
+            feature_set_version="features-v1",
+            feature_registry_version="registry-v1",
+            feature_order=("tau_true",),
+            features={"tau_true": 0.1},
+            prediction_timestamp=at,
+            source="live",
+        )
+
+
+def test_popularity_band_candidate_recall_uses_persisted_candidates() -> None:
+    shown = datetime(2026, 1, 1, tzinfo=UTC)
+    data = {
+        "requests": [
+            row(
+                recommendation_request_id="r",
+                retrieval_configuration_id="cfg",
+                created_at=shown,
+            )
+        ],
+        "popularity_profiles": {
+            "cfg": {
+                "profile_version": "train-popularity:dataset",
+                "training_counts": {"head": 8, "mid": 2, "tail": 1},
+            }
+        },
+        "candidates": [
+            row(
+                recommendation_request_id="r",
+                retrieval_configuration_id="cfg",
+                item_id="tail",
+                popularity_profile_version="train-popularity:dataset",
+                popularity_band="long_tail",
+            )
+        ],
+        "impressions": [],
+        "events": [
+            row(
+                recommendation_request_id="r",
+                impression_id=None,
+                item_id="tail",
+                event_type="purchase",
+                event_timestamp=shown + timedelta(minutes=1),
+            )
+        ],
+    }
+    metrics = {
+        item.name: item
+        for item in popularity_band_metrics(
+            data,
+            {
+                "window_start": shown.isoformat(),
+                "window_end": (shown + timedelta(hours=1)).isoformat(),
+            },
+        )
+    }
+    assert metrics["popularity_band.long_tail.candidate_recall"].value == 1
+    assert metrics["popularity_band.long_tail.ranking_recall"].value == 0
 
 
 def test_promotion_supports_shadow_manual_and_insufficient_states() -> None:
@@ -236,6 +330,43 @@ async def test_shadow_reads_verify_and_retention_is_bounded(tmp_path: Path) -> N
     )
     assert result["reclaimed_bytes"] > 0 and not (root / "old").exists()
     assert run.artifact_path is None and repository.committed
+
+
+@pytest.mark.asyncio
+async def test_shadow_retention_keeps_newest_registered_artifacts_only(tmp_path: Path) -> None:
+    root = tmp_path / "shadow"
+    newest = _shadow_artifact(root / "newest", "newest")
+    older = _shadow_artifact(root / "older", "older")
+    oldest = _shadow_artifact(root / "oldest", "oldest")
+    newest.generated_at = datetime.now(UTC)
+    older.generated_at = datetime.now(UTC) - timedelta(minutes=1)
+    oldest.generated_at = datetime.now(UTC) - timedelta(minutes=2)
+    unregistered = root / "unregistered"
+    unregistered.mkdir()
+    (unregistered / "payload.json").write_text("{}")
+
+    class Repository:
+        async def list_shadows(self) -> list[Any]:
+            return [oldest, newest, older]
+
+        async def commit(self) -> None:
+            return None
+
+    result = await cleanup_shadow_artifacts(
+        cast(MonitoringRepository, Repository()),
+        root,
+        ShadowRetentionPolicy(
+            maximum_age_days=30,
+            maximum_execution_count=2,
+            maximum_total_bytes=1_000_000,
+        ),
+        dry_run=False,
+    )
+    assert [action["shadow_run_id"] for action in result["actions"]] == ["oldest"]
+    assert (root / "newest").exists()
+    assert (root / "older").exists()
+    assert not (root / "oldest").exists()
+    assert unregistered.exists()
 
 
 @pytest.mark.asyncio

@@ -38,6 +38,7 @@ class Settings(BaseSettings):
     shadow_artifact_root: str = "artifacts/shadow"
     shadow_timeout_seconds: float = Field(default=2.0, gt=0.0, le=30.0)
     feature_snapshot_retention_days: int = Field(default=30, ge=1, le=365)
+    candidate_evidence_retention_days: int = Field(default=30, ge=1, le=365)
 
     @computed_field  # type: ignore[prop-decorator]
     @property

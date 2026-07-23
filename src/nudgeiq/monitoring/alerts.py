@@ -13,7 +13,10 @@ def alert_key(monitoring_type: str, metric: MetricResult, subject: str = "global
 
 
 def should_alert(metric: MetricResult) -> bool:
-    return metric.status == "breach" and metric.severity in {"warning", "critical"}
+    return metric.status in {"breach", "warning", "critical"} and metric.severity in {
+        "warning",
+        "critical",
+    }
 
 
 def resolve_after_healthy(

@@ -9,7 +9,15 @@ from typing import Any
 
 from sqlalchemy import text
 
-from nudgeiq.models.operations import ModelPromotionDecision, PipelineRun, RunStatus, ShadowRun
+from nudgeiq.models.operations import (
+    Alert,
+    AlertStatus,
+    ModelPromotionDecision,
+    MonitoringRun,
+    PipelineRun,
+    RunStatus,
+    ShadowRun,
+)
 from nudgeiq.monitoring.repositories import MonitoringRepository
 from nudgeiq.pipelines.mlflow_tracking import (
     registered_model_name,
@@ -224,53 +232,108 @@ async def rollback_promotion(
     incumbent = await models.get_model(failed.incumbent_model_version_id)
     if not incumbent or not incumbent.artifact_path:
         raise ValueError("previous incumbent artifact is unavailable")
-    recommender: Any
-    recommender, manifest = load_model(incumbent.artifact_path)
-    if manifest["manifest_checksum"] != incumbent.artifact_checksum:
-        raise ArtifactError("rollback artifact checksum mismatch")
-    smoke = recommender.recommend("__rollback_readiness_smoke__", 1)
-    await operations.session.execute(text("SELECT 1"))
     rollback_id = _identifier("rollback", [identifier, incumbent.model_version_id])
     existing = await operations.get_promotion(rollback_id)
     if existing:
         return existing
-    tracking = safe_track(
-        tracking_uri=mlflow_tracking_uri,
-        experiment_name="nudgeiq-model-rollbacks",
-        model_version_id=incumbent.model_version_id,
-        model_family=failed.model_type,
-        artifact_path=Path(incumbent.artifact_path),
-        parameters=incumbent.configuration,
-        metrics={},
-        tags={"rollback_of": identifier, "approval": "manual"},
-        linkage={
-            "dataset_version": incumbent.dataset_version_id,
-            "artifact_checksum": incumbent.artifact_checksum,
-            "schema_version": incumbent.schema_version,
-            "code_version": incumbent.code_version or "unknown",
-            "feature_version": incumbent.configuration.get("feature_set_version", "unavailable"),
-            "retrieval_configuration": incumbent.configuration.get(
-                "retrieval_configuration_id", "unavailable"
-            ),
-            "training_split": "train",
-            "validation_definition": "rollback to previously approved model",
-            "data_source_label": "synthetic"
-            if "synthetic" in incumbent.dataset_version_id
-            else "real_source",
-        },
-        register=True,
-        alias="champion",
-    )
-    if tracking.get("status") != "tracked":
-        raise RuntimeError("rollback alias activation failed")
-    linkage = await validate_mlflow_alias(
-        models,
-        tracking_uri=mlflow_tracking_uri,
-        registered_model=registered_model_name(failed.model_type),
-        alias="champion",
-        expected_family=failed.model_type,
-        expected_dataset_version=incumbent.dataset_version_id,
-    )
+    try:
+        recommender: Any
+        recommender, manifest = load_model(incumbent.artifact_path)
+        if manifest["manifest_checksum"] != incumbent.artifact_checksum:
+            raise ArtifactError("rollback artifact checksum mismatch")
+        smoke = recommender.recommend("__rollback_readiness_smoke__", 1)
+        await operations.session.execute(text("SELECT 1"))
+        tracking = safe_track(
+            tracking_uri=mlflow_tracking_uri,
+            experiment_name="nudgeiq-model-rollbacks",
+            model_version_id=incumbent.model_version_id,
+            model_family=failed.model_type,
+            artifact_path=Path(incumbent.artifact_path),
+            parameters=incumbent.configuration,
+            metrics={},
+            tags={"rollback_of": identifier, "approval": "manual"},
+            linkage={
+                "dataset_version": incumbent.dataset_version_id,
+                "artifact_checksum": incumbent.artifact_checksum,
+                "schema_version": incumbent.schema_version,
+                "code_version": incumbent.code_version or "unknown",
+                "feature_version": incumbent.configuration.get(
+                    "feature_set_version", "unavailable"
+                ),
+                "retrieval_configuration": incumbent.configuration.get(
+                    "retrieval_configuration_id", "unavailable"
+                ),
+                "training_split": "train",
+                "validation_definition": "rollback to previously approved model",
+                "data_source_label": (
+                    "synthetic" if "synthetic" in incumbent.dataset_version_id else "real_source"
+                ),
+            },
+            register=True,
+            alias="champion",
+        )
+        if tracking.get("status") != "tracked":
+            raise RuntimeError("rollback alias activation failed")
+        linkage = await validate_mlflow_alias(
+            models,
+            tracking_uri=mlflow_tracking_uri,
+            registered_model=registered_model_name(failed.model_type),
+            alias="champion",
+            expected_family=failed.model_type,
+            expected_dataset_version=incumbent.dataset_version_id,
+        )
+    except Exception as error:
+        now = datetime.now(UTC)
+        failed_rollback = ModelPromotionDecision(
+            promotion_decision_id=rollback_id,
+            candidate_model_version_id=incumbent.model_version_id,
+            incumbent_model_version_id=failed.candidate_model_version_id,
+            model_type=failed.model_type,
+            decision="reject",
+            decision_reason=f"rollback readiness verification failed: {error}",
+            gates={"rollback_artifact_valid": False, "readiness_verified": False},
+            comparison_metrics={
+                "rollback_of": identifier,
+                "readiness_verification": {"status": "failed", "error": str(error)[:1000]},
+            },
+            approved_by=approved_by,
+        )
+        run_id = _identifier("rollback-readiness", rollback_id)
+        run = MonitoringRun(
+            monitoring_run_id=run_id,
+            monitoring_type="rollback_readiness",
+            model_version_id=incumbent.model_version_id,
+            current_window_start=now,
+            current_window_end=now,
+            status=RunStatus.FAILED.value,
+            started_at=now,
+            completed_at=now,
+            configuration={"rollback_decision_id": rollback_id},
+            summary={"status": "failed", "error": str(error)[:1000]},
+            error_message=str(error)[:2000],
+        )
+        alert = Alert(
+            alert_id=_identifier("alert", [run_id, "rollback_readiness"]),
+            monitoring_run_id=run_id,
+            deduplication_key=f"rollback_readiness:{rollback_id}",
+            alert_type="rollback_readiness",
+            severity="critical",
+            status=AlertStatus.OPEN.value,
+            title="Rollback readiness verification failed",
+            description="Rollback was not marked successful; inspect artifact and smoke inference.",
+            metric_name="rollback.readiness",
+            observed_value=0.0,
+            threshold=1.0,
+            model_version_id=incumbent.model_version_id,
+            first_detected_at=now,
+            last_detected_at=now,
+            metadata_={"rollback_decision_id": rollback_id, "error": str(error)[:1000]},
+        )
+        await operations.add_promotion(failed_rollback)
+        await operations.add_run(run, [])
+        await operations.add_alert(alert)
+        await operations.commit()
+        raise RuntimeError("rollback readiness verification failed") from error
     rollback = ModelPromotionDecision(
         promotion_decision_id=rollback_id,
         candidate_model_version_id=incumbent.model_version_id,

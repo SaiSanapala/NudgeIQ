@@ -17,6 +17,7 @@ from fastapi import (
     status,
 )
 from pydantic import BaseModel
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from nudgeiq.database.session import get_db_session
@@ -42,7 +43,7 @@ from nudgeiq.experiments.service import (
 )
 from nudgeiq.models.experiments import ExperimentStatus, ReplayStatus
 from nudgeiq.monitoring.repositories import MonitoringRepository
-from nudgeiq.monitoring.snapshots import persist_feature_snapshot
+from nudgeiq.monitoring.snapshots import persist_serving_evidence
 from nudgeiq.repositories.experiments import ExperimentRepository
 from nudgeiq.repositories.recommendation import RecommendationRepository
 from nudgeiq.shadow.service import execute_shadow_run, prepare_shadow_run
@@ -109,6 +110,8 @@ def _replay(record: Any) -> dict[str, Any]:
 
 
 def _http_error(error: Exception) -> HTTPException:
+    if isinstance(error, (ConnectionError, OSError, SQLAlchemyError)):
+        return HTTPException(503, "PostgreSQL is unavailable")
     if isinstance(error, LookupError):
         return HTTPException(404, str(error))
     if isinstance(error, PermissionError):
@@ -168,17 +171,12 @@ async def production_recommendations(
     except Exception as error:
         raise _http_error(error) from error
     background_tasks.add_task(
-        persist_feature_snapshot,
+        persist_serving_evidence,
         request.app.state.settings.database_url,
-        request_id=result.request_id,
-        model_version_id=result.ranking_model_version_id,
-        feature_set_version="serving-request-v1",
-        features={
-            "requested_limit": limit,
-            "has_session": session_id is not None,
-            "experiment_assigned": result.assignment_id is not None,
-        },
-        retention_days=request.app.state.settings.feature_snapshot_retention_days,
+        snapshots=list(result.feature_snapshots),
+        candidates=list(result.candidate_evidence),
+        feature_retention_days=request.app.state.settings.feature_snapshot_retention_days,
+        candidate_retention_days=request.app.state.settings.candidate_evidence_retention_days,
     )
     try:
         shadow = await prepare_shadow_run(

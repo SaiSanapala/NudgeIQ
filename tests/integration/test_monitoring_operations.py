@@ -92,6 +92,46 @@ async def test_monitoring_persistence_alert_lifecycle_and_safe_rerun(
             assert (
                 await repository.get_alert(alert.alert_id)
             ).status == AlertStatus.ACKNOWLEDGED.value  # type: ignore[union-attr]
+            alert_id = alert.alert_id
+        with TestClient(create_app(service_settings)) as client:
+            suppressed = client.post(
+                f"/alerts/{alert_id}/suppress",
+                json={
+                    "suppressed_by": "integration-operator",
+                    "reason": "controlled maintenance",
+                    "expires_in_seconds": 300,
+                },
+            )
+            assert suppressed.status_code == 200
+            assert suppressed.json()["status"] == AlertStatus.SUPPRESSED.value
+        async with database.session_factory() as session:
+            repository = MonitoringRepository(session)
+            follow_up = await run_monitoring(
+                repository,
+                monitoring_type="data_quality",
+                window=MonitoringWindow(
+                    datetime(2000, 1, 2, tzinfo=UTC),
+                    datetime(2000, 1, 3, tzinfo=UTC),
+                ),
+                configuration=configuration,
+                artifact_root=tmp_path / "monitoring",
+            )
+            assert follow_up.summary["alerts"][0]["delivery_suppressed"] is True
+            current = await repository.get_alert(alert_id)
+            assert current and current.status == AlertStatus.SUPPRESSED.value
+        with TestClient(create_app(service_settings)) as client:
+            unsuppressed = client.post(f"/alerts/{alert_id}/unsuppress")
+            assert unsuppressed.status_code == 200
+            assert unsuppressed.json()["status"] == AlertStatus.ACKNOWLEDGED.value
+            resolved = client.post(f"/alerts/{alert_id}/resolve")
+            assert resolved.status_code == 200
+            assert resolved.json()["status"] == AlertStatus.RESOLVED.value
+        async with database.session_factory() as session:
+            final = await MonitoringRepository(session).get_alert(alert_id)
+            assert final and final.resolved_at
+            assert final.suppressed_by == "integration-operator"
+            assert final.suppression_reason == "controlled maintenance"
+            assert "unsuppressed_at" in final.metadata_
     finally:
         await database.dispose()
 
@@ -192,7 +232,7 @@ def test_optional_dependency_and_tracking_failures_degrade_safely(
 
 @pytest.mark.integration
 async def test_manual_promotion_mlflow_and_rollback(
-    service_settings: Settings, tmp_path: Path
+    service_settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     database = Database(service_settings.database_url)
     token = uuid.uuid4().hex
@@ -305,6 +345,65 @@ async def test_manual_promotion_mlflow_and_rollback(
             )
             assert rollback.approved_at is not None
             assert rollback.candidate_model_version_id == incumbent_model.model_version
+            failure_decision = await evaluate_model_promotion(
+                operations,
+                recommendation_repository,
+                candidate_version=candidate_model.model_version,
+                incumbent_version=incumbent_model.model_version,
+                model_type="retrieval",
+                candidate_metrics={"candidate_recall_at_100": 0.81},
+                incumbent_metrics={"candidate_recall_at_100": 0.75},
+                gate_configuration={"candidate_recall_at_100": {"mode": "min", "threshold": 0.7}},
+                artifact_root=tmp_path / "promotion-decisions",
+            )
+            await approve_promotion(
+                operations,
+                recommendation_repository,
+                failure_decision.promotion_decision_id,
+                approved_by="integration-operator",
+                mlflow_tracking_uri=service_settings.mlflow_tracking_uri,
+            )
+
+            class BrokenReadiness:
+                def recommend(self, user_id: str, limit: int) -> list[str]:
+                    raise RuntimeError("controlled rollback smoke failure")
+
+            monkeypatch.setattr(
+                "nudgeiq.pipelines.service.load_model",
+                lambda path: (
+                    BrokenReadiness(),
+                    {"manifest_checksum": incumbent_model.model_version},
+                ),
+            )
+            incumbent_record = await recommendation_repository.get_model(
+                incumbent_model.model_version
+            )
+            assert incumbent_record
+            incumbent_record.artifact_checksum = incumbent_model.model_version
+            await recommendation_repository.commit()
+            with pytest.raises(RuntimeError, match="readiness"):
+                await rollback_promotion(
+                    operations,
+                    recommendation_repository,
+                    failure_decision.promotion_decision_id,
+                    approved_by="integration-operator",
+                    mlflow_tracking_uri=service_settings.mlflow_tracking_uri,
+                )
+            failed_rollbacks = [
+                item
+                for item in await operations.list_promotions()
+                if item.comparison_metrics.get("rollback_of")
+                == failure_decision.promotion_decision_id
+            ]
+            assert len(failed_rollbacks) == 1
+            assert failed_rollbacks[0].decision == "reject"
+            alerts = await operations.list_alerts()
+            assert any(
+                item.alert_type == "rollback_readiness"
+                and item.severity == "critical"
+                and item.status == AlertStatus.OPEN.value
+                for item in alerts
+            )
     finally:
         await database.dispose()
 

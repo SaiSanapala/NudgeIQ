@@ -37,11 +37,12 @@ Numeric features use Population Stability Index with reference-derived bins. Cat
 use Jensen-Shannon divergence and additionally report unseen-category rate. Defaults are warning
 at 0.10 and critical at 0.25 for both PSI and Jensen-Shannon in the development defaults.
 The configured minimum sample is mandatory. Reference profiles are extracted from a persisted
-ranking artifact and registry with TRAIN or validation provenance; TEST is rejected. Candidate
+ranking artifact and registry with TRAIN provenance; TEST is rejected. Candidate
 profiles are checksummed and require explicit named approval. Approval archives the prior active
-profile, so rotation is auditable and never automatic. Current distributions are built from
-persisted validation ranking rows. Missing deployed instrumentation yields `insufficient_data`
-with feature-specific reasons. Hidden synthetic truth is prohibited. Drift is evidence of a
+profile, so rotation is auditable and never automatic. Current distributions are built only from
+matching, checksummed, pre-decision live or replay feature snapshots. Model, feature-set, registry,
+feature-order, type, and checksum mismatches yield `insufficient_data` with feature-specific
+reasons; validation rows are not substituted. Hidden synthetic truth is prohibited. Drift is evidence of a
 distribution change, not proof that model quality changed.
 Delayed validation/replay metrics are reported separately from live outcomes and simulated uplift
 diagnostics. Live delayed-quality attribution requires a linked impression, an event timestamp at
@@ -60,6 +61,8 @@ python -m nudgeiq.monitoring.cli data-quality --window 24h
 python -m nudgeiq.monitoring.cli recommendations --window 24h
 python -m nudgeiq.monitoring.cli build-reference MODEL_VERSION --source-split train
 python -m nudgeiq.monitoring.cli approve-reference PROFILE_ID --approved-by operator
+python -m nudgeiq.monitoring.cli reject-reference PROFILE_ID \
+  --rejected-by operator --reason "incompatible profile"
 python -m nudgeiq.monitoring.cli feature-drift MODEL_VERSION --window 7d
 python -m nudgeiq.monitoring.cli delayed-quality --window 24h
 python -m nudgeiq.monitoring.cli retrieval-sources --window 24h
@@ -74,6 +77,11 @@ python -m nudgeiq.monitoring.cli run-all --window 24h
 python -m nudgeiq.monitoring.cli list-alerts
 python -m nudgeiq.monitoring.cli acknowledge-alert ALERT_ID
 python -m nudgeiq.monitoring.cli resolve-alert ALERT_ID
+python -m nudgeiq.monitoring.cli suppress-alert ALERT_ID \
+  --suppressed-by operator --reason "controlled maintenance"
+python -m nudgeiq.monitoring.cli unsuppress-alert ALERT_ID
+python -m nudgeiq.monitoring.cli cleanup-serving-evidence
+python -m nudgeiq.monitoring.cli cleanup-serving-evidence --apply
 ```
 
 The API exposes `/monitoring/runs`, `/monitoring/run`, subject-specific monitoring routes,

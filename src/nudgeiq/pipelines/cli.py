@@ -9,6 +9,7 @@ from typing import Any
 
 from nudgeiq.database.session import Database
 from nudgeiq.monitoring.repositories import MonitoringRepository
+from nudgeiq.pipelines.registry_reconciliation import reconcile_registry
 from nudgeiq.pipelines.retraining import retraining_evaluation
 from nudgeiq.pipelines.service import (
     approve_promotion,
@@ -121,6 +122,15 @@ async def _run(args: argparse.Namespace) -> Any:
                     "status": shadow_run.status,
                     "metrics": shadow_run.metrics,
                 }
+            if args.command == "cleanup-test-registry":
+                return await reconcile_registry(
+                    models,
+                    tracking_uri=settings.mlflow_tracking_uri,
+                    registered_model=args.registered_model,
+                    cleanup_test_records=bool(args.confirmed_expired or args.namespace),
+                    confirmed=bool(args.confirmed_expired or args.namespace),
+                    namespace=args.namespace,
+                )
             raise ValueError("unknown pipeline command")
     finally:
         await database.dispose()
@@ -155,6 +165,11 @@ def main() -> None:
     retraining.add_argument("--dataset-version")
     retraining.add_argument("--incumbent-model")
     retraining.add_argument("--artifact-root", default="artifacts/pipelines")
+    cleanup = commands.add_parser("cleanup-test-registry")
+    cleanup.add_argument("--registered-model", default="nudgeiq-retrieval")
+    cleanup.add_argument("--namespace")
+    cleanup.add_argument("--confirmed-expired", action="store_true")
+    cleanup.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
     try:
         print(json.dumps(asyncio.run(_run(args)), indent=2, default=str))

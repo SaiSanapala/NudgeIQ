@@ -412,13 +412,58 @@ def popularity_band_metrics(
     shown_by_request: dict[str, set[str]] = defaultdict(set)
     for row in data["impressions"]:
         shown_by_request[row.recommendation_request_id].add(row.item_id)
+    candidate_by_request: dict[str, set[str]] = defaultdict(set)
+    candidate_counts: Counter[str] = Counter()
+    candidate_items: dict[str, set[str]] = defaultdict(set)
+    candidate_profile_mismatches = 0
+    for row in data.get("candidates", []):
+        expected_profile = profiles.get(row.retrieval_configuration_id)
+        if (
+            expected_profile is None
+            or row.popularity_profile_version != expected_profile["profile_version"]
+        ):
+            candidate_profile_mismatches += 1
+            continue
+        expected_band = resolved.get((row.retrieval_configuration_id, row.item_id), "unknown")
+        if row.popularity_band != expected_band:
+            candidate_profile_mismatches += 1
+            continue
+        candidate_by_request[row.recommendation_request_id].add(row.item_id)
+        candidate_counts[row.popularity_band] += 1
+        candidate_items[row.popularity_band].add(row.item_id)
     relevant_by_band: dict[str, int] = Counter()
     recovered_by_band: dict[str, int] = Counter()
-    for event, request_id in _attributed_events(data, configuration):
+    candidate_recovered_by_band: dict[str, int] = Counter()
+    requests_without_candidate_positive: set[str] = set()
+    request_by_id = {row.recommendation_request_id: row for row in data["requests"]}
+    outcome_window = timedelta(
+        seconds=int(configuration.get("attribution_window_seconds", 604_800))
+    )
+    request_outcomes: dict[tuple[str, str, str], Any] = {}
+    for event in data["events"]:
+        request = request_by_id.get(event.recommendation_request_id)
+        request_created_at = (
+            getattr(request, "created_at", event.event_timestamp) if request else None
+        )
+        if (
+            request
+            and request_created_at
+            and event.item_id
+            and event.event_type in {"click", "add_to_cart", "purchase"}
+            and request_created_at <= event.event_timestamp <= request_created_at + outcome_window
+        ):
+            request_outcomes[
+                (request.recommendation_request_id, event.item_id, event.event_type)
+            ] = event
+    for request_id, item_id, _ in sorted(request_outcomes):
         config_id = request_config.get(request_id)
-        band = resolved.get((str(config_id), str(event.item_id)), "unknown")
+        band = resolved.get((str(config_id), str(item_id)), "unknown")
         relevant_by_band[band] += 1
-        recovered_by_band[band] += int(str(event.item_id) in shown_by_request[request_id])
+        recovered_by_band[band] += int(str(item_id) in shown_by_request[request_id])
+        recovered = str(item_id) in candidate_by_request[request_id]
+        candidate_recovered_by_band[band] += int(recovered)
+        if not recovered:
+            requests_without_candidate_positive.add(request_id)
     results = []
     for band in ("head", "mid_tail", "long_tail", "unknown"):
         results.extend(
@@ -445,10 +490,28 @@ def popularity_band_metrics(
                 ),
                 _metric(
                     f"popularity_band.{band}.candidate_recall",
-                    None,
-                    0,
-                    status="insufficient_data",
-                    metadata={"reason": "online candidate rows are not persisted"},
+                    candidate_recovered_by_band[band] / relevant_by_band[band]
+                    if relevant_by_band[band]
+                    else None,
+                    relevant_by_band[band],
+                    status=(
+                        "healthy"
+                        if relevant_by_band[band] and not candidate_profile_mismatches
+                        else "insufficient_data"
+                    ),
+                    metadata={
+                        "reason": (
+                            None
+                            if relevant_by_band[band] and not candidate_profile_mismatches
+                            else "no attributed labels or compatible candidate evidence"
+                        ),
+                        "candidate_count": candidate_counts[band],
+                        "candidate_catalog_coverage_count": len(candidate_items[band]),
+                        "profile_mismatches": candidate_profile_mismatches,
+                        "requests_without_recovered_positive": len(
+                            requests_without_candidate_positive
+                        ),
+                    },
                 ),
                 _metric(
                     f"popularity_band.{band}.catalog_coverage_count", float(len(items[band])), total
@@ -496,7 +559,7 @@ def experiment_integrity_metrics(
     after_completion = sum(bool(end_at and row.assigned_at > end_at) for row in assignments)
     paused_exposure = len(requests) if experiment_status.endswith("paused") else 0
     completed_exposure = len(requests) if experiment_status.endswith("completed") else 0
-    artifact_mismatch = model_mismatch = policy_mismatch = variant_mismatch = 0
+    artifact_mismatch = model_mismatch = uplift_mismatch = policy_mismatch = variant_mismatch = 0
     mutual_exclusion = ineligible = missing_impressions = missing_promotion = 0
     impressions_by_request = Counter(
         row.recommendation_request_id for row in data.get("impressions", [])
@@ -509,6 +572,10 @@ def experiment_integrity_metrics(
                 bool(getattr(variant, "ranking_model_version_id", None))
                 and getattr(row, "ranking_model_version_id", None)
                 != variant.ranking_model_version_id
+            )
+            uplift_mismatch += int(
+                bool(getattr(variant, "uplift_model_version_id", None))
+                and getattr(row, "uplift_model_version_id", None) != variant.uplift_model_version_id
             )
             policy_mismatch += int(
                 bool(getattr(variant, "targeting_policy_version_id", None))
@@ -601,6 +668,7 @@ def experiment_integrity_metrics(
         "artifact_version_mismatch": artifact_mismatch,
         "variant_configuration_mismatch": variant_mismatch,
         "model_version_mismatch": model_mismatch,
+        "uplift_model_version_mismatch": uplift_mismatch,
         "policy_version_mismatch": policy_mismatch,
         "mutual_exclusion_conflict": mutual_exclusion,
         "ineligible_user_exposure": ineligible,
