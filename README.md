@@ -1,10 +1,17 @@
 # NudgeIQ
 
-NudgeIQ is an e-commerce personalization platform in development. It will eventually recommend and
-rank products, estimate the incremental effect of promotions, assign controlled experiment
-variants, and measure outcomes. This repository currently implements **Milestone 7: controlled
-experiment assignment, online decision serving and logging, event attribution, and historical
-event replay**.
+NudgeIQ is a production-style e-commerce personalization reference platform. It retrieves and
+ranks products, estimates the incremental effect of promotions in a clearly labeled simulation,
+assigns controlled experiment variants, attributes outcomes, and monitors the full model lifecycle.
+
+It answers two linked questions: “What should we recommend to this user?” and “Would a promotion
+change the outcome, rather than merely subsidize a purchase that was already likely?”
+
+This repository is the **Milestone 9 release candidate (`1.0.0-rc1`)**. It adds a responsive
+React dashboard and deterministic local demo to the verified data, recommendation, ranking,
+synthetic uplift, experimentation, replay, monitoring, shadow, and MLOps foundations.
+
+![NudgeIQ operations overview](docs/images/overview.png)
 
 Milestone 6 promotion estimates remain synthetic workflow verification, not real-world causal
 evidence. Milestone 7 replay results are observational/simulated and do not prove that NudgeIQ
@@ -15,6 +22,7 @@ caused historical outcomes. See [the experiment and serving design](docs/experim
 ## Technology stack
 
 - Python 3.12, FastAPI, Pydantic Settings, LightGBM LambdaMART, PyArrow/Parquet
+- React 18, TypeScript, Vite, Playwright, Node 20
 - PostgreSQL, SQLAlchemy 2.x, Alembic
 - Redis
 - Pytest, Ruff, mypy, coverage
@@ -22,7 +30,7 @@ caused historical outcomes. See [the experiment and serving design](docs/experim
 
 ## Local setup
 
-1. Install Python 3.12 and copy the environment template:
+1. Install Python 3.12 and Node 20, then copy the environment template:
 
    ```sh
    cp .env.example .env
@@ -46,13 +54,15 @@ caused historical outcomes. See [the experiment and serving design](docs/experim
 
 ## Docker setup
 
-Start the full stack, including automatic migration on API startup:
+Start the full stack, including the dashboard and automatic migration on API startup:
 
 ```sh
 docker compose up --build
 ```
 
-The API is available at `http://localhost:8000`. Stop it with `make docker-down`.
+The dashboard is available at `http://localhost:3000`; the independent API remains available at
+`http://localhost:8000`. Seed the deterministic synthetic demonstration with `make demo-setup`,
+then validate it with `make verify-demo`. Stop the stack with `make docker-down`.
 
 ## Environment configuration
 
@@ -105,20 +115,46 @@ curl http://localhost:8000/ready
 
 `/health` is a process liveness check. `/ready` checks PostgreSQL and Redis and returns HTTP 503 with per-dependency status when either is unavailable. Every response includes an `X-Request-ID` header.
 
+## Portfolio demo
+
+```sh
+docker compose up -d --build
+make demo-setup
+make verify-demo
+```
+
+The dashboard includes overview, recommendation provenance and linked events, experiments,
+promotion policy, models, monitoring, alerts, shadow execution, replay, pipelines, system health,
+architecture, and claim boundaries. Synthetic, replay-derived, offline, and live-local evidence is
+identified in the UI. Ranking scores are relative ordering scores—not probabilities.
+
+See the [demo guide](docs/demo-guide.md), [frontend guide](docs/frontend.md), and
+[screenshot guide](docs/screenshots.md).
+
 ## Current limitations
 
-Milestone 7 provides a synchronous development serving path and maximum-speed replay, not a
-low-latency distributed service. PostgreSQL is authoritative; Redis cache status is recorded but
-the initial correct path deliberately behaves as a miss rather than allowing stale assignments.
+The local release candidate is not production-capacity or enterprise-security certified. It
+provides a synchronous development serving path and maximum-speed replay, not a low-latency
+distributed service. PostgreSQL is authoritative; Redis cache status is recorded but the initial
+correct path deliberately behaves as a miss rather than allowing stale assignments.
 Event attribution is last-touch bookkeeping, not causal inference. Replay outcomes were not
 caused by NudgeIQ recommendations. Promotion uplift remains based on transparent synthetic data.
-There is no frontend, Kafka, Kubernetes, contextual bandit, adaptive allocation, or automated
-retraining. Product/context metadata remains limited by anonymized Retailrocket fields.
+There is no Kafka, Kubernetes, contextual bandit, adaptive allocation, or production traffic.
+Product/context metadata remains limited by anonymized Retailrocket fields.
 
-## Later work (not implemented)
+## Release verification
 
-Milestone 8 does not add adaptive allocation, a frontend, Kafka, Kubernetes, or causal claims from
-replay. Those remain outside the approved scope.
+Use Node 20 (`nvm use`) and a clean Python 3.12 environment:
+
+```sh
+make verify-release
+```
+
+The command runs backend formatting, lint, strict typing, tests and coverage; frontend clean
+install, lint, typing, tests and build; Compose validation; migration state; demo health; repository
+artifact checks; and `git diff --check`. Browser verification is documented separately because it
+requires the running seeded stack.
+
 ## Milestone 3 operational baseline workflow
 
 Baseline training is now intentionally bound to persisted PostgreSQL split assignments. Production commands require a dataset version and always join `interactions` to `split_assignments` using that version; training accepts only the persisted `train` split and a cutoff can only further restrict it. Validation and test rows cannot enter a training query.
@@ -144,6 +180,7 @@ Read-only inspection endpoints are `GET /models`, `GET /models/{id}`, `GET /mode
 Synthetic fixture results must be labelled synthetic. No full public-dataset ingestion, benchmark, or Docker integration result is claimed unless those commands are actually executed.
 
 Evaluation uses K values 5, 10, and 20 and reports `all`, `warm`, `low_history`, and `cold` segments. Warm users have at least the configured history threshold, low-history users have between one and threshold-minus-one training interactions, and cold users have none. Eligibility flags are explicit CLI options, and the full policy is persisted with every result. JSON and Markdown reports are written under `artifacts/evaluations/`.
+
 ## Milestone 4 workflow
 
 Current work includes sparse ALS and unified candidate retrieval. See [the baseline guide](docs/recommendation-baselines.md) and [the ALS/retrieval guide](docs/matrix-factorization-retrieval.md).

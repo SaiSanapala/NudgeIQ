@@ -94,3 +94,11 @@ exported. Historical non-aliased registry inconsistencies remain quarantined/rep
 blindly deleted. MLflow and Prefect are optional control-plane dependencies; PostgreSQL remains the
 application source of truth. TEST data is not used for routine selection, hidden synthetic uplift
 truth is excluded from serving snapshots, and all generated artifacts remain Git-ignored.
+
+## Milestone 9 dashboard note
+
+The `1.0.0-rc1` dashboard is a local demonstration and inspection client layered over the
+independently usable API. Its seeded records, screenshots, and browser checks are synthetic,
+replay-derived, offline, or live-local evidence as labeled; they do not extend the Milestone 8
+capacity or causal claims. Node 20, clean frontend checks, Docker health, the deterministic demo,
+and browser workflows are release-candidate verification—not production certification.
