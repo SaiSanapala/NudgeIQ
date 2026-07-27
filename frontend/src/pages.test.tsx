@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   AlertsPage,
   EntityDetailPage,
+  ExperimentDetailPage,
   MonitoringPage,
   RecommendationsPage,
 } from "./pages";
@@ -47,6 +48,7 @@ describe("dashboard feature pages", () => {
               item_id: "2",
               label: "Wireless Headphones",
               category_id: "audio",
+              price: 79.99,
               evidence_type: "presentation_alias",
             },
           ],
@@ -109,6 +111,10 @@ describe("dashboard feature pages", () => {
     expect(screen.getByText("Offer")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Purchase" }));
     expect(await screen.findByRole("status")).toHaveTextContent("purchase accepted");
+    const eventCall = vi
+      .mocked(window.fetch)
+      .mock.calls.find(([input]) => String(input).includes("/events"));
+    expect(JSON.parse(String(eventCall?.[1]?.body))).toMatchObject({ revenue: 79.99 });
   });
 
   it("renders monitoring drift evidence and an explicit empty state", async () => {
@@ -154,6 +160,28 @@ describe("dashboard feature pages", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
+  it("requires an actor and reason before requesting alert suppression", async () => {
+    vi.spyOn(window, "fetch").mockResolvedValue(
+      await json([
+        {
+          alert_id: "alert-1",
+          type: "feature_drift",
+          title: "Feature drift warning",
+          status: "open",
+        },
+      ]),
+    );
+    render(
+      <MemoryRouter>
+        <AlertsPage />
+      </MemoryRouter>,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Suppress…" }));
+    expect(screen.getByRole("textbox", { name: "Operator" })).toHaveValue("dashboard-operator");
+    expect(screen.getByRole("textbox", { name: "Suppression reason" })).toBeRequired();
+    expect(screen.getByRole("button", { name: "suppress alert" })).toBeDisabled();
+  });
+
   it("renders unavailable detail dependencies as API errors", async () => {
     vi.spyOn(window, "fetch").mockResolvedValue(
       await json({ detail: "artifact unavailable" }, 409),
@@ -169,5 +197,42 @@ describe("dashboard feature pages", () => {
       </MemoryRouter>,
     );
     await waitFor(() => expect(screen.getByText("Data source unavailable")).toBeInTheDocument());
+  });
+
+  it("does not declare an experiment winner without persisted analysis", async () => {
+    vi.spyOn(window, "fetch").mockImplementation((input) => {
+      const url = String(input);
+      if (url.endsWith("/variants")) {
+        return json([
+          {
+            name: "control",
+            allocation_basis_points: 5000,
+            is_control: true,
+            ranking_model_version_id: null,
+            uplift_model_version_id: null,
+            targeting_policy_version_id: null,
+          },
+        ]);
+      }
+      if (url.endsWith("/results")) return json([]);
+      return json({
+        experiment_id: "experiment-1",
+        name: "Fixture experiment",
+        status: "active",
+        primary_metric: "conversion_rate",
+        source: "synthetic_fixture",
+      });
+    });
+    render(
+      <MemoryRouter initialEntries={["/experiments/experiment-1"]}>
+        <ExperimentDetailPage />
+      </MemoryRouter>,
+    );
+    expect(
+      await screen.findByText("Insufficient data—no winner declared"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("conversion_rate")).toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "Experiment variants and allocations" }))
+      .toBeInTheDocument();
   });
 });

@@ -56,6 +56,7 @@ export interface DemoItem {
   item_id: string;
   label: string;
   category_id: string | null;
+  price: number | null;
   evidence_type: string;
 }
 

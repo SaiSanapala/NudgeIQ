@@ -7,6 +7,10 @@ assigns controlled experiment variants, attributes outcomes, and monitors the fu
 It answers two linked questions: “What should we recommend to this user?” and “Would a promotion
 change the outcome, rather than merely subsidize a purchase that was already likely?”
 
+The platform uses public interaction-data workflows and deterministic synthetic fixtures for
+repeatable evaluation. Promotion outcomes are simulated because the source data does not contain
+randomized promotion exposure.
+
 This repository is the **Milestone 9 release candidate (`1.0.0-rc1`)**. It adds a responsive
 React dashboard and deterministic local demo to the verified data, recommendation, ranking,
 synthetic uplift, experimentation, replay, monitoring, shadow, and MLOps foundations.

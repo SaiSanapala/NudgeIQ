@@ -5,9 +5,11 @@ import {
   AboutPage,
   AlertsPage,
   ArchitecturePage,
+  ExperimentDetailPage,
   ExperimentsPage,
   EntityDetailPage,
   MonitoringPage,
+  NotFoundPage,
   OverviewPage,
   PromotionsPage,
   RecommendationsPage,
@@ -37,14 +39,7 @@ export function App() {
           <Route path="/experiments" element={<ExperimentsPage />} />
           <Route
             path="/experiments/:entityId"
-            element={
-              <EntityDetailPage
-                title="Experiment detail"
-                endpoint={(id) => `/experiments/${id}`}
-                backTo="/experiments"
-                evidence="persisted experiment"
-              />
-            }
+            element={<ExperimentDetailPage />}
           />
           <Route path="/promotions" element={<PromotionsPage />} />
           <Route
@@ -64,6 +59,7 @@ export function App() {
                   "artifact_checksum",
                 ]}
                 evidence="validation result"
+                detailBasePath="/models"
               />
             }
           />
@@ -119,6 +115,7 @@ export function App() {
                   "traffic_percentage",
                 ]}
                 evidence="live local"
+                detailBasePath="/shadow"
               />
             }
           />
@@ -151,6 +148,7 @@ export function App() {
                   "request_count",
                 ]}
                 evidence="replay-derived"
+                detailBasePath="/replays"
               />
             }
           />
@@ -182,6 +180,7 @@ export function App() {
                   "error_message",
                 ]}
                 evidence="monitoring result"
+                detailBasePath="/pipelines"
               />
             }
           />
@@ -199,7 +198,7 @@ export function App() {
           <Route path="/system" element={<SystemPage />} />
           <Route path="/architecture" element={<ArchitecturePage />} />
           <Route path="/about" element={<AboutPage />} />
-          <Route path="*" element={<OverviewPage />} />
+          <Route path="*" element={<NotFoundPage />} />
         </Routes>
         <footer>
           <span>NudgeIQ v1.0.0-rc1</span>

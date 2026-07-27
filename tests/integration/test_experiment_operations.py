@@ -337,10 +337,20 @@ async def test_experiment_serving_event_attribution_and_replay(
                 "processed_event_count": replay.processed_event_count,
             }
             await experiments.commit()
+            monitoring_repository = MonitoringRepository(session)
+            monitoring_window = MonitoringWindow(
+                datetime(2000, 1, 1, tzinfo=UTC), datetime.now(UTC)
+            )
+            replay_window = await monitoring_repository.window_counts(
+                monitoring_window.start,
+                monitoring_window.end,
+                {"replay_run_id": replay.replay_run_id},
+            )
+            assert replay_window["request_count"] == replay.request_count
             stale_monitor = await run_monitoring(
-                MonitoringRepository(session),
+                monitoring_repository,
                 monitoring_type="replay_integrity",
-                window=MonitoringWindow(datetime(2000, 1, 1, tzinfo=UTC), datetime.now(UTC)),
+                window=monitoring_window,
                 configuration={
                     "minimum_sample_size": 1,
                     "stalled_after_seconds": 60,

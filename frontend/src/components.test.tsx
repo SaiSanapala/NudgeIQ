@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import {
   ConfirmationDialog,
@@ -48,6 +49,71 @@ describe("dashboard primitives", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Acknowledge alert" }));
     expect(confirm).toHaveBeenCalledOnce();
+  });
+
+  it("supports keyboard cancellation and restores focus", async () => {
+    const cancel = vi.fn();
+    const { rerender } = render(
+      <>
+        <button>Open lifecycle dialog</button>
+        <ConfirmationDialog
+          open={false}
+          title="Resolve?"
+          detail="Backend validation still applies."
+          confirmLabel="Resolve alert"
+          onCancel={cancel}
+          onConfirm={vi.fn()}
+        />
+      </>,
+    );
+    screen.getByRole("button", { name: "Open lifecycle dialog" }).focus();
+    rerender(
+      <>
+        <button>Open lifecycle dialog</button>
+        <ConfirmationDialog
+          open
+          title="Resolve?"
+          detail="Backend validation still applies."
+          confirmLabel="Resolve alert"
+          onCancel={cancel}
+          onConfirm={vi.fn()}
+        />
+      </>,
+    );
+    expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(cancel).toHaveBeenCalledOnce();
+    rerender(
+      <>
+        <button>Open lifecycle dialog</button>
+        <ConfirmationDialog
+          open={false}
+          title="Resolve?"
+          detail="Backend validation still applies."
+          confirmLabel="Resolve alert"
+          onCancel={cancel}
+          onConfirm={vi.fn()}
+        />
+      </>,
+    );
+    expect(screen.getByRole("button", { name: "Open lifecycle dialog" })).toHaveFocus();
+  });
+
+  it("links persisted table identifiers to their detail route", () => {
+    render(
+      <MemoryRouter>
+        <DataTable
+          rows={[{ model_version_id: "model/one", status: "completed" }]}
+          columns={["model_version_id", "status"]}
+          caption="Models"
+          rowHref={() => "/models/model%2Fone"}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("link", { name: "model/one" })).toHaveAttribute(
+      "href",
+      "/models/model%2Fone",
+    );
   });
 
   it("provides an explicit empty state", () => {

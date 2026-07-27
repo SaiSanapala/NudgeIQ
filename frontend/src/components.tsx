@@ -1,5 +1,5 @@
-import { ReactNode, useEffect, useRef } from "react";
-import { NavLink } from "react-router-dom";
+import { KeyboardEvent, ReactNode, useEffect, useRef } from "react";
+import { Link, NavLink } from "react-router-dom";
 import type { Status } from "./types";
 
 export function StatusBadge({
@@ -114,10 +114,12 @@ export function DataTable({
   rows,
   columns,
   caption,
+  rowHref,
 }: {
   rows: Record<string, unknown>[];
   columns: string[];
   caption: string;
+  rowHref?: (row: Record<string, unknown>) => string;
 }) {
   if (!rows.length) return <EmptyState />;
   return (
@@ -136,8 +138,14 @@ export function DataTable({
         <tbody>
           {rows.map((row, index) => (
             <tr key={String(row.id ?? row[columns[0]] ?? index)}>
-              {columns.map((column) => (
-                <td key={column}>{formatCell(row[column])}</td>
+              {columns.map((column, columnIndex) => (
+                <td key={column}>
+                  {columnIndex === 0 && rowHref ? (
+                    <Link to={rowHref(row)}>{formatCell(row[column])}</Link>
+                  ) : (
+                    formatCell(row[column])
+                  )}
+                </td>
               ))}
             </tr>
           ))}
@@ -184,6 +192,8 @@ export function ConfirmationDialog({
   detail,
   confirmLabel,
   busy,
+  confirmDisabled,
+  children,
   onCancel,
   onConfirm,
 }: {
@@ -192,13 +202,37 @@ export function ConfirmationDialog({
   detail: string;
   confirmLabel: string;
   busy?: boolean;
+  confirmDisabled?: boolean;
+  children?: ReactNode;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  const restoreFocusRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
-    if (open) cancelRef.current?.focus();
+    if (open) {
+      restoreFocusRef.current = document.activeElement as HTMLElement | null;
+      cancelRef.current?.focus();
+    } else {
+      restoreFocusRef.current?.focus();
+    }
   }, [open]);
+  function handleKeyDown(event: KeyboardEvent<HTMLElement>) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      onCancel();
+      return;
+    }
+    if (event.key !== "Tab") return;
+    if (event.shiftKey && document.activeElement === cancelRef.current) {
+      event.preventDefault();
+      confirmRef.current?.focus();
+    } else if (!event.shiftKey && document.activeElement === confirmRef.current) {
+      event.preventDefault();
+      cancelRef.current?.focus();
+    }
+  }
   if (!open) return null;
   return (
     <div className="dialog-backdrop" role="presentation" onMouseDown={onCancel}>
@@ -207,16 +241,23 @@ export function ConfirmationDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="confirm-title"
+        onKeyDown={handleKeyDown}
         onMouseDown={(event) => event.stopPropagation()}
       >
         <p className="eyebrow">Confirmation required</p>
         <h2 id="confirm-title">{title}</h2>
         <p>{detail}</p>
+        {children}
         <div className="dialog__actions">
           <button ref={cancelRef} className="button button--secondary" onClick={onCancel}>
             Cancel
           </button>
-          <button className="button button--danger" disabled={busy} onClick={onConfirm}>
+          <button
+            ref={confirmRef}
+            className="button button--danger"
+            disabled={busy || confirmDisabled}
+            onClick={onConfirm}
+          >
             {busy ? "Applying…" : confirmLabel}
           </button>
         </div>

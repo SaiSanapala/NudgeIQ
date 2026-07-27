@@ -149,7 +149,7 @@ export function RecommendationsPage() {
       Object.fromEntries(
         (items.data?.items ?? []).map((item) => [
           item.item_id,
-          { label: item.label, category: item.category_id },
+          { label: item.label, category: item.category_id, price: item.price },
         ]),
       ),
     [items.data],
@@ -194,7 +194,7 @@ export function RecommendationsPage() {
         experiment_id: result.experiment_id,
         variant_id: result.variant_id,
         quantity: eventType === "purchase" ? 1 : null,
-        revenue: eventType === "purchase" ? 49.99 : null,
+        revenue: eventType === "purchase" ? (itemLabels[itemId]?.price ?? null) : null,
         metadata: { source: "dashboard_demo", causal: false },
       });
       const attribution = response.attribution ? " Attribution recorded." : "";
@@ -239,7 +239,7 @@ export function RecommendationsPage() {
             />
           </label>
           <label>
-            Category (optional)
+            Category context (optional)
             <input value={category} onChange={(event) => setCategory(event.target.value)} />
           </label>
           <label>
@@ -468,6 +468,7 @@ export function ResourcePage({
   endpoint,
   columns,
   evidence,
+  detailBasePath,
 }: {
   eyebrow: string;
   title: string;
@@ -475,6 +476,7 @@ export function ResourcePage({
   endpoint: string;
   columns: string[];
   evidence: string;
+  detailBasePath?: string;
 }) {
   const state = useApi<Record<string, unknown>[]>(endpoint);
   return (
@@ -496,7 +498,17 @@ export function ResourcePage({
             </div>
             <StatusBadge status={state.data.length ? "healthy" : "insufficient_data"} />
           </div>
-          <DataTable rows={state.data.slice(0, 50)} columns={columns} caption={`${title} records`} />
+          <DataTable
+            rows={state.data.slice(0, 50)}
+            columns={columns}
+            caption={`${title} records`}
+            rowHref={
+              detailBasePath
+                ? (row) =>
+                    `${detailBasePath}/${encodeURIComponent(String(row[columns[0]] ?? ""))}`
+                : undefined
+            }
+          />
           {state.data.length > 50 && (
             <p className="callout">Showing the 50 most recent records in this local demo.</p>
           )}
@@ -596,6 +608,135 @@ export function ExperimentsPage() {
   );
 }
 
+export function ExperimentDetailPage() {
+  const { entityId = "" } = useParams();
+  const identifier = encodeURIComponent(entityId);
+  const experiment = useApi<Record<string, unknown>>(`/experiments/${identifier}`);
+  const variants = useApi<Record<string, unknown>[]>(
+    `/experiments/${identifier}/variants`,
+  );
+  const results = useApi<Record<string, unknown>[]>(
+    `/experiments/${identifier}/results`,
+  );
+  const latest = results.data?.[0];
+  const assignmentCounts = latest?.assignment_counts as Record<string, number> | undefined;
+  const assignedUsers = assignmentCounts
+    ? Object.values(assignmentCounts).reduce((total, value) => total + value, 0)
+    : null;
+  const error = experiment.error || variants.error || results.error;
+  const loading = experiment.loading || variants.loading || results.loading;
+  return (
+    <>
+      <PageHeader
+        eyebrow="Persisted experiment evidence"
+        title={String(experiment.data?.name ?? "Experiment detail")}
+        description="Allocation and analysis evidence remain separate from replay and synthetic claims."
+        actions={
+          <StatusBadge status={String(experiment.data?.status ?? "unavailable")} />
+        }
+      />
+      <p>
+        <Link to="/experiments">← Back to list</Link>
+      </p>
+      <p className="muted">
+        Experiment ID: <code>{entityId}</code>
+      </p>
+      {loading && <LoadingState />}
+      {error && (
+        <ErrorState
+          error={error}
+          retry={() => {
+            experiment.reload();
+            variants.reload();
+            results.reload();
+          }}
+        />
+      )}
+      {!loading && !error && experiment.data && (
+        <>
+          <section className="metric-grid" aria-label="Experiment evidence">
+            <MetricCard
+              label="Primary metric"
+              value={String(experiment.data.primary_metric ?? "Unavailable")}
+            />
+            <MetricCard
+              label="Assigned users"
+              value={assignedUsers}
+              hint={latest ? "Persisted analysis unit" : "Insufficient analysis data"}
+            />
+            <MetricCard
+              label="SRM status"
+              value={String(
+                (latest?.sample_ratio_mismatch as Record<string, unknown> | undefined)
+                  ?.status ?? "Unavailable",
+              )}
+            />
+            <MetricCard
+              label="Conclusion"
+              value={String(latest?.conclusion ?? "Insufficient data")}
+              hint="No winner is declared without a valid persisted analysis"
+            />
+          </section>
+          <section className="panel">
+            <div className="panel__heading">
+              <div>
+                <p className="eyebrow">Sticky allocation</p>
+                <h2>Variants and bound decision versions</h2>
+              </div>
+              <EvidenceBadge label={String(experiment.data.source ?? "unavailable")} />
+            </div>
+            <DataTable
+              rows={variants.data ?? []}
+              columns={[
+                "name",
+                "allocation_basis_points",
+                "is_control",
+                "ranking_model_version_id",
+                "uplift_model_version_id",
+                "targeting_policy_version_id",
+              ]}
+              caption="Experiment variants and allocations"
+            />
+          </section>
+          {latest ? (
+            <section className="split-grid">
+              <article className="panel">
+                <p className="eyebrow">Statistical evidence</p>
+                <h2>Comparison and confidence intervals</h2>
+                <JsonViewer
+                  value={{
+                    comparisons_to_control: latest.comparisons_to_control,
+                    assignment_counts: latest.assignment_counts,
+                    variant_metrics: latest.variant_metrics,
+                    sample_ratio_mismatch: latest.sample_ratio_mismatch,
+                  }}
+                />
+              </article>
+              <article className="panel">
+                <p className="eyebrow">Guardrails and interpretation</p>
+                <h2>{String(latest.conclusion ?? "Insufficient data")}</h2>
+                <JsonViewer
+                  value={{
+                    guardrails: latest.guardrails,
+                    operational_metrics: latest.operational_metrics,
+                    limitations: latest.limitations,
+                    replay_only: latest.replay_only,
+                  }}
+                />
+              </article>
+            </section>
+          ) : (
+            <EmptyState
+              title="Insufficient data—no winner declared"
+              detail="No persisted experiment analysis is available. Allocation metadata remains visible, but confidence intervals, SRM, guardrails, and a conclusion are unavailable."
+            />
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
 export function PromotionsPage() {
   const policies = useApi<Record<string, unknown>[]>("/targeting-policies");
   const models = useApi<Record<string, unknown>[]>("/uplift-models");
@@ -610,9 +751,11 @@ export function PromotionsPage() {
       <section className="metric-grid">
         <MetricCard label="Uplift models" value={models.data?.length ?? "Unavailable"} />
         <MetricCard label="Targeting policies" value={policies.data?.length ?? "Unavailable"} />
-        <MetricCard label="Treatment" value="10% discount" hint="Configurable synthetic scenario" />
-        <MetricCard label="Policy objective" value="Incremental profit" hint="Revenue less offer cost" />
       </section>
+      <p className="callout">
+        Treatment and policy assumptions are read from each versioned artifact; this page does not
+        infer a discount or objective from registry counts.
+      </p>
       {(policies.error || models.error) && (
         <ErrorState error={(policies.error || models.error) as Error} />
       )}
@@ -678,6 +821,9 @@ export function MonitoringPage() {
               rows={state.data.slice(0, 25)}
               columns={["monitoring_type", "status", "window", "summary"]}
               caption="Latest monitoring runs"
+              rowHref={(row) =>
+                `/monitoring/${encodeURIComponent(String(row.monitoring_run_id ?? ""))}`
+              }
             />
           </article>
         </section>
@@ -691,17 +837,33 @@ export function MonitoringPage() {
 
 export function AlertsPage() {
   const state = useApi<Record<string, unknown>[]>("/alerts");
-  const [selected, setSelected] = useState<Record<string, unknown> | null>(null);
+  const [selected, setSelected] = useState<{
+    alert: Record<string, unknown>;
+    action: "acknowledge" | "resolve" | "suppress" | "unsuppress";
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [actor, setActor] = useState("dashboard-operator");
+  const [reason, setReason] = useState("");
 
-  async function acknowledge() {
+  async function applyAction() {
     if (!selected) return;
     setBusy(true);
     try {
-      await api.post(`/alerts/${selected.alert_id}/acknowledge`, {});
-      setMessage("Alert acknowledged. The underlying condition remains monitored.");
+      const body =
+        selected.action === "suppress"
+          ? { suppressed_by: actor.trim(), reason: reason.trim(), expires_in_seconds: null }
+          : {};
+      await api.post(`/alerts/${selected.alert.alert_id}/${selected.action}`, body);
+      const pastTense = {
+        acknowledge: "acknowledged",
+        resolve: "resolved",
+        suppress: "suppressed",
+        unsuppress: "unsuppressed",
+      }[selected.action];
+      setMessage(`Alert ${pastTense}. The underlying condition remains monitored.`);
       setSelected(null);
+      setReason("");
       state.reload();
     } catch (reason) {
       setMessage(reason instanceof Error ? reason.message : String(reason));
@@ -739,9 +901,43 @@ export function AlertsPage() {
               {String(alert.metric_name)}: {String(alert.observed_value ?? "unavailable")} · threshold{" "}
               {String(alert.threshold ?? "unavailable")}
             </p>
-            <button className="button button--secondary" onClick={() => setSelected(alert)}>
-              Acknowledge…
-            </button>
+            <div className="card-actions">
+              <Link className="button button--quiet" to={`/alerts/${alert.alert_id}`}>
+                Inspect alert
+              </Link>
+              {String(alert.status) === "open" && (
+                <button
+                  className="button button--secondary"
+                  onClick={() => setSelected({ alert, action: "acknowledge" })}
+                >
+                  Acknowledge…
+                </button>
+              )}
+              {["open", "acknowledged"].includes(String(alert.status)) && (
+                <>
+                  <button
+                    className="button button--secondary"
+                    onClick={() => setSelected({ alert, action: "suppress" })}
+                  >
+                    Suppress…
+                  </button>
+                  <button
+                    className="button button--secondary"
+                    onClick={() => setSelected({ alert, action: "resolve" })}
+                  >
+                    Resolve…
+                  </button>
+                </>
+              )}
+              {String(alert.status) === "suppressed" && (
+                <button
+                  className="button button--secondary"
+                  onClick={() => setSelected({ alert, action: "unsuppress" })}
+                >
+                  Unsuppress…
+                </button>
+              )}
+            </div>
             <JsonViewer value={alert} />
           </article>
         ))}
@@ -749,13 +945,47 @@ export function AlertsPage() {
       {state.data && !state.data.length && <EmptyState title="No active alert records" />}
       <ConfirmationDialog
         open={Boolean(selected)}
-        title="Acknowledge this alert?"
-        detail="Acknowledgment records operator awareness; it does not resolve the underlying condition."
-        confirmLabel="Acknowledge alert"
+        title={`${selected?.action ?? "Update"} this alert?`}
+        detail="This administrative transition is validated and audited by the backend. It does not change the monitored condition."
+        confirmLabel={`${selected?.action ?? "Update"} alert`}
         busy={busy}
+        confirmDisabled={
+          selected?.action === "suppress" && (!actor.trim() || !reason.trim())
+        }
         onCancel={() => setSelected(null)}
-        onConfirm={acknowledge}
+        onConfirm={applyAction}
+      >
+        {selected?.action === "suppress" && (
+          <div className="request-form">
+            <label>
+              Operator
+              <input value={actor} onChange={(event) => setActor(event.target.value)} required />
+            </label>
+            <label>
+              Suppression reason
+              <input value={reason} onChange={(event) => setReason(event.target.value)} required />
+            </label>
+          </div>
+        )}
+      </ConfirmationDialog>
+    </>
+  );
+}
+
+export function NotFoundPage() {
+  return (
+    <>
+      <PageHeader
+        eyebrow="Unknown route"
+        title="Page not found"
+        description="This dashboard route does not exist."
+        actions={<StatusBadge status="unavailable" />}
       />
+      <p>
+        <Link className="button button--secondary" to="/">
+          Return to overview
+        </Link>
+      </p>
     </>
   );
 }

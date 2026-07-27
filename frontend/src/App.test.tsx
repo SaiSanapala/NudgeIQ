@@ -57,3 +57,13 @@ it("renders unavailable service errors instead of a blank route", async () => {
     expect(screen.getByText("Data source unavailable")).toBeInTheDocument(),
   );
 });
+
+it("renders a useful fallback for an unknown route", () => {
+  render(
+    <MemoryRouter initialEntries={["/not-a-dashboard-route"]}>
+      <App />
+    </MemoryRouter>,
+  );
+  expect(screen.getByRole("heading", { name: "Page not found" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Return to overview" })).toHaveAttribute("href", "/");
+});

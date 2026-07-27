@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import shutil
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -322,7 +323,22 @@ async def setup_demo(settings: Settings) -> dict[str, Any]:
                     datetime(2024, 1, 1, tzinfo=UTC),
                     datetime.now(UTC),
                 ),
-                configuration={"minimum_sample_size": 1, "evidence_type": "local_demo"},
+                configuration={
+                    "minimum_sample_size": 1,
+                    "evidence_type": "local_demo",
+                    "rules": [
+                        {
+                            "metric": "request_count",
+                            "threshold": 0.0,
+                            "comparison": "max",
+                            "severity": "warning",
+                            "minimum_sample_size": 1,
+                            "response_recommendation": (
+                                "Review this deliberately strict local-demo request-volume warning."
+                            ),
+                        }
+                    ],
+                },
                 artifact_root=artifacts / "monitoring",
             )
             return {
@@ -392,10 +408,21 @@ def reset_demo(settings: Settings, confirmed: bool) -> dict[str, str]:
         )
     if not confirmed:
         raise RuntimeError("demo reset requires --confirm")
+    artifact_parent = (Path.cwd() / "artifacts").resolve()
+    artifact_root = Path("artifacts/demo")
+    resolved_artifact_root = artifact_root.resolve()
+    if resolved_artifact_root.parent != artifact_parent or artifact_root.is_symlink():
+        raise RuntimeError("demo artifact path failed safe-root validation")
     configuration = Config("alembic.ini")
     command.downgrade(configuration, "base")
     command.upgrade(configuration, "head")
-    return {"status": "reset", "database": settings.postgres_db}
+    if artifact_root.exists():
+        shutil.rmtree(artifact_root)
+    return {
+        "status": "reset",
+        "database": settings.postgres_db,
+        "artifacts": "removed",
+    }
 
 
 def main() -> None:

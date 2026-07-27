@@ -16,8 +16,21 @@ test("seeded recommendation flow displays provenance", async ({ page }) => {
   await page.getByRole("button", { name: "Request recommendations" }).click();
   await expect(page.getByText("Decision provenance")).toBeVisible();
   await expect(page.getByText("Ranking score").first()).toBeVisible();
-  await page.getByRole("button", { name: "Click" }).first().click();
-  await expect(page.getByRole("status")).toContainText(/accepted|processed/i);
+  for (const action of ["Click", "Add to cart", "Purchase"]) {
+    await page.getByRole("button", { name: action, exact: true }).first().click();
+    await expect(page.getByRole("status")).toContainText(/accepted|processed/i);
+  }
+  const promotionImpression = page.getByRole("button", {
+    name: "Record promotion impression",
+  });
+  if (await promotionImpression.isVisible()) {
+    await promotionImpression.click();
+    await expect(page.getByRole("status")).toContainText(/accepted|processed/i);
+    for (const action of ["Promotion click", "Redeem promotion"]) {
+      await page.getByRole("button", { name: action }).first().click();
+      await expect(page.getByRole("status")).toContainText(/accepted|processed/i);
+    }
+  }
 });
 
 test("alert action requires confirmation", async ({ page }) => {
@@ -30,15 +43,29 @@ test("alert action requires confirmation", async ({ page }) => {
   }
 });
 
-test("operational pages render explicit states without console errors", async ({ page }) => {
+test("all primary routes render explicit states without console errors", async ({ page }) => {
   const errors: string[] = [];
   page.on("console", (message) => {
     if (message.type() === "error") errors.push(message.text());
   });
-  for (const path of ["/experiments", "/monitoring", "/shadow", "/replays", "/pipelines"]) {
+  for (const path of [
+    "/experiments",
+    "/promotions",
+    "/models",
+    "/monitoring",
+    "/alerts",
+    "/shadow",
+    "/replays",
+    "/pipelines",
+    "/system",
+    "/architecture",
+    "/about",
+  ]) {
     await page.goto(path);
     await expect(page.locator("h1")).toBeVisible();
   }
+  await page.goto("/missing-dashboard-page");
+  await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -56,6 +83,8 @@ test("persisted experiment and operational details load", async ({ page, request
     const rows = (await response.json()) as Record<string, unknown>[];
     expect(rows.length).toBeGreaterThan(0);
     await page.goto(`${resource.route}/${encodeURIComponent(String(rows[0][resource.id]))}`);
+    await expect(page.getByText(String(rows[0][resource.id]), { exact: false }).first()).toBeVisible();
+    await page.reload();
     await expect(page.getByText(String(rows[0][resource.id]), { exact: false }).first()).toBeVisible();
   }
 });
