@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "nudgeiq"
-version = "0.1.0"
-description = "Foundation for an e-commerce personalization platform."
+dynamic = ["version"]
+description = "An observable e-commerce recommendation, promotion-targeting, and experimentation platform."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -45,6 +45,9 @@ dev = [
 [tool.hatch.build.targets.wheel]
 packages = ["src/nudgeiq"]
 
+[tool.hatch.version]
+path = "src/nudgeiq/__init__.py"
+
 [tool.pytest.ini_options]
 addopts = "--strict-markers --cov=nudgeiq --cov-report=term-missing --cov-fail-under=80"
 testpaths = ["tests"]
@@ -69,6 +72,7 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 "src/nudgeiq/api/experiment_routes.py" = ["B008"]
 "src/nudgeiq/api/monitoring_routes.py" = ["B008"]
 "src/nudgeiq/api/operations_routes.py" = ["B008"]
+"src/nudgeiq/api/dashboard_routes.py" = ["B008"]
 
 [tool.ruff.format]
 quote-style = "double"

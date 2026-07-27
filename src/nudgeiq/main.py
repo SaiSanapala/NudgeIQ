@@ -8,7 +8,9 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette import status
+from starlette.middleware.cors import CORSMiddleware
 
+from nudgeiq.api.dashboard_routes import router as dashboard_router
 from nudgeiq.api.data_routes import router as data_router
 from nudgeiq.api.experiment_routes import router as experiment_router
 from nudgeiq.api.monitoring_routes import router as monitoring_router
@@ -52,6 +54,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.add_middleware(RequestIdMiddleware)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=list(
+            configured_settings.cors_origins
+            if configured_settings
+            else ["http://localhost:3000", "http://127.0.0.1:3000"]
+        ),
+        allow_credentials=False,
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type", "Idempotency-Key", "X-Request-ID"],
+    )
     app.middleware("http")(instrument_http)
     app.include_router(router)
     app.include_router(data_router)
@@ -61,6 +74,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(experiment_router)
     app.include_router(monitoring_router)
     app.include_router(operations_router)
+    app.include_router(dashboard_router)
     _register_exception_handlers(app)
     return app
 

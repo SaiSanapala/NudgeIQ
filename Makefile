@@ -1,4 +1,4 @@
-.PHONY: install format lint typecheck test migrate run docker-up docker-down data-download data-ingest data-validate data-split data-summary train-als generate-candidates ranking-dataset train-ranker tune-ranker evaluate-ranker monitoring-system monitoring-all monitoring-delayed monitoring-sources monitoring-popularity reference-build retraining-evaluation list-alerts load-test
+.PHONY: install format lint typecheck test migrate run docker-up docker-down data-download data-ingest data-validate data-split data-summary train-als generate-candidates ranking-dataset train-ranker tune-ranker evaluate-ranker monitoring-system monitoring-all monitoring-delayed monitoring-sources monitoring-popularity reference-build retraining-evaluation list-alerts load-test frontend-install frontend-lint frontend-typecheck frontend-test frontend-build frontend-run demo-setup demo-verify demo-reset demo-run verify-demo verify-release
 
 install:
 	python3.12 -m pip install -e '.[dev]'
@@ -113,3 +113,40 @@ list-alerts:
 
 load-test:
 	locust -f load/locustfile.py --host $${TARGET_HOST:-http://localhost:8000}
+
+frontend-install:
+	cd frontend && npm ci
+
+frontend-lint:
+	cd frontend && npm run lint
+
+frontend-typecheck:
+	cd frontend && npm run typecheck
+
+frontend-test:
+	cd frontend && npm test
+
+frontend-build:
+	cd frontend && npm run build
+
+frontend-run:
+	cd frontend && npm run dev
+
+demo-setup:
+	docker compose exec -T api python -m nudgeiq.demo.cli setup
+
+demo-verify:
+	docker compose exec -T api python -m nudgeiq.demo.cli verify
+
+demo-reset:
+	python -m nudgeiq.demo.cli reset --confirm
+
+demo-run:
+	docker compose up -d --build
+	docker compose exec -T api python -m nudgeiq.demo.cli setup
+
+verify-demo:
+	./scripts/verify-demo.sh
+
+verify-release:
+	./scripts/verify-release.sh

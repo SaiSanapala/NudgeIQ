@@ -134,6 +134,10 @@ class MonitoringRepository:
             promotion_filter.append(PromotionDecision.experiment_id == subject["experiment_id"])
         if subject.get("replay_run_id"):
             event_filter.append(OnlineEvent.replay_run_id == subject["replay_run_id"])
+            request_filter.append(
+                RecommendationRequest.context["replay_run_id"].as_string()
+                == subject["replay_run_id"]
+            )
         if subject.get("model_version_id"):
             request_filter.append(
                 RecommendationRequest.ranking_model_version_id == subject["model_version_id"]

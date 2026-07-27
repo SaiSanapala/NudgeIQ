@@ -6,12 +6,30 @@ from redis.exceptions import RedisError
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
-from nudgeiq.api.schemas import DependencyCheck, HealthResponse, ReadinessResponse
+from nudgeiq import __version__
+from nudgeiq.api.schemas import (
+    DependencyCheck,
+    HealthResponse,
+    ReadinessResponse,
+    VersionResponse,
+)
 from nudgeiq.cache.client import RedisClient
 from nudgeiq.database.session import Database
 from nudgeiq.monitoring.prometheus import metrics_response
 
 router = APIRouter(tags=["operations"])
+
+
+@router.get("/version", response_model=VersionResponse)
+async def version(request: Request) -> VersionResponse:
+    """Return the release identity and non-secret runtime mode."""
+    settings = request.app.state.settings
+    return VersionResponse(
+        name=settings.app_name,
+        version=__version__,
+        environment=settings.environment,
+        demo_mode=settings.demo_mode,
+    )
 
 
 @router.get("/metrics", include_in_schema=False)

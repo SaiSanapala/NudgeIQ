@@ -23,6 +23,8 @@ services:
       NUDGEIQ_MONITORING_CONFIG_PATH: /app/configs/monitoring.json
       NUDGEIQ_SHADOW_ARTIFACT_ROOT: /app/artifacts/shadow
       NUDGEIQ_SHADOW_TIMEOUT_SECONDS: "2.0"
+      NUDGEIQ_DEMO_MODE: ${NUDGEIQ_DEMO_MODE:-true}
+      NUDGEIQ_DEMO_ADMIN_ACTIONS_ENABLED: ${NUDGEIQ_DEMO_ADMIN_ACTIONS_ENABLED:-false}
     ports:
       - "8000:8000"
     volumes:
@@ -38,6 +40,21 @@ services:
       timeout: 5s
       retries: 5
       start_period: 15s
+
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - "${NUDGEIQ_FRONTEND_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
 
   postgres:
     image: postgres:16-alpine

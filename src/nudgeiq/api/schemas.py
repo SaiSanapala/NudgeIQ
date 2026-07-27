@@ -24,3 +24,12 @@ class ReadinessResponse(BaseModel):
 
     status: Literal["ready", "not_ready"]
     checks: dict[str, DependencyCheck]
+
+
+class VersionResponse(BaseModel):
+    """Build identity exposed without revealing environment secrets."""
+
+    name: str
+    version: str
+    environment: str
+    demo_mode: bool
