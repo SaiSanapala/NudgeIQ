@@ -1,5 +1,6 @@
 .env
 .venv/
+.venv-release/
 .mypy_cache/
 .pytest_cache/
 .ruff_cache/
@@ -7,10 +8,19 @@
 .coverage.*
 coverage.xml
 htmlcov/
+coverage*.json
 __pycache__/
 *.py[cod]
+*.tsbuildinfo
 tmp/
 data/raw/
 data/processed/
 data/rejections/
 artifacts/
+frontend/node_modules/
+frontend/dist/
+frontend/coverage/
+frontend/playwright-report/
+frontend/test-results/
+frontend/vite.config.js
+frontend/vite.config.d.ts
